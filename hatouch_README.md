@@ -1,3 +1,4 @@
+# Hello world
 # HATouch — Custom Climate Control System
 
 A hands-on Home Assistant automation project implementing AirTouch 5-style ducted climate control with zone dampers, solar energy optimization, and intelligent demand-driven HVAC coordination.
