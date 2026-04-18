@@ -1,9 +1,25 @@
-# Hello world
 # HATouch — Custom Climate Control System
 
 A hands-on Home Assistant automation project implementing AirTouch 5-style ducted climate control with zone dampers, solar energy optimization, and intelligent demand-driven HVAC coordination.
 
 **Status:** Active development (v7.1 coordinator / v1.2 solar boost)
+
+## Working With Claude
+
+**Before each session:**
+## Before Each Session
+
+**Claude's job:**
+1. Read latest code from GitHub (Project Knowledge synced)
+2. Check current system state from HA (MCP connection to 192.168.1.9)
+3. Review code changes before deployment
+4. Write HANDOFF document after session
+
+**Ewan's job:**
+1. Tell Claude what needs fixing or testing
+2. Turn system on/off as needed
+3. Test proposals on the Pi
+4. Provide feedback
 
 ---
 
