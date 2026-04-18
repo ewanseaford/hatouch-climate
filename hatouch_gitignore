@@ -1,0 +1,44 @@
+# Home Assistant Secrets & Config
+secrets.yaml
+*.key
+*.pem
+.env
+.env.local
+
+# Backups & Logs
+backups/
+*.tar
+*.zip
+*.log
+*.log.*
+appdaemon/logs/
+
+# Temporary Files
+*.pyc
+__pycache__/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# HA OS Specific
+.storage/
+www/
+tts/
+.HA_VERSION
+
+# Project-specific temp
+*.bak
+*_old.py
+test_*.py
+
+# Don't commit these (keep locally):
+zone_config_backup.json
