@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HATouch Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg-primary: #0f1117;
+  --bg-card: #1a1d27;
+  --bg-card-hover: #1f2231;
+  --bg-input: #252836;
+  --bg-input-focus: #2d3045;
+  --border: #2d3045;
+  --border-focus: #5b8def;
+  --text-primary: #e4e7ef;
+  --text-secondary: #8b8fa7;
+  --text-muted: #5c6078;
+  --accent: #5b8def;
+  --accent-hover: #4a7dde;
+  --accent-glow: rgba(91,141,239,0.15);
+  --danger: #ef5b5b;
+  --danger-hover: #de4a4a;
+  --success: #5bef8f;
+  --success-bg: rgba(91,239,143,0.1);
+  --warning: #efb85b;
+  --warning-bg: rgba(239,184,91,0.1);
+  --teal: #5befdf;
+  --teal-bg: rgba(91,239,223,0.08);
+  --radius: 10px;
+  --radius-lg: 14px;
+  --shadow: 0 2px 12px rgba(0,0,0,0.3);
+  --font: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --mono: 'JetBrains Mono', monospace;
+  --transition: 0.2s cubic-bezier(0.4,0,0.2,1);
+}
+
+[data-theme="light"] {
+  --bg-primary: #f0f2f5;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f8f9fb;
+  --bg-input: #f0f2f5;
+  --bg-input-focus: #e8eaef;
+  --border: #dde0e8;
+  --border-focus: #4a7dde;
+  --text-primary: #1a1d27;
+  --text-secondary: #5c6078;
+  --text-muted: #8b8fa7;
+  --accent: #4a7dde;
+  --accent-hover: #3a6dce;
+  --accent-glow: rgba(74,125,222,0.1);
+  --danger: #de4a4a;
+  --danger-hover: #cd3939;
+  --success: #2d9e5a;
+  --success-bg: rgba(45,158,90,0.08);
+  --warning: #c48a1a;
+  --warning-bg: rgba(196,138,26,0.08);
+  --teal: #1a9e8e;
+  --teal-bg: rgba(26,158,142,0.06);
+  --shadow: 0 2px 12px rgba(0,0,0,0.06);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: var(--font);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  line-height: 1.5;
+  min-height: 100vh;
+}
+
+/* Header */
+.header {
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+  padding: 16px 24px;
+  display: flex; justify-content: space-between; align-items: center;
+  position: sticky; top: 0; z-index: 100;
+  backdrop-filter: blur(12px);
+}
+.header-left { display: flex; align-items: center; gap: 12px; }
+.header h1 { font-size: 18px; font-weight: 600; letter-spacing: -0.3px; }
+.header .ver {
+  font-family: var(--mono); font-size: 11px; font-weight: 500;
+  color: var(--accent); background: var(--accent-glow);
+  padding: 2px 8px; border-radius: 6px;
+}
+.header-right { display: flex; gap: 8px; align-items: center; }
+
+/* Theme toggle */
+.theme-toggle {
+  width: 36px; height: 36px; border-radius: 8px;
+  background: var(--bg-input); border: 1px solid var(--border);
+  color: var(--text-secondary); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all var(--transition); font-size: 16px;
+}
+.theme-toggle:hover { background: var(--bg-input-focus); color: var(--text-primary); }
+
+/* Container */
+.container { max-width: 880px; margin: 20px auto; padding: 0 16px 40px; }
+
+/* Status bar */
+.status-bar {
+  background: var(--success-bg); border: 1px solid rgba(91,239,143,0.2);
+  border-radius: var(--radius); padding: 10px 14px;
+  font-size: 13px; color: var(--success); margin-bottom: 16px;
+  display: flex; align-items: center; gap: 8px;
+}
+.status-bar.error {
+  background: rgba(239,91,91,0.1); border-color: rgba(239,91,91,0.2);
+  color: var(--danger);
+}
+.status-bar::before { content: "●"; font-size: 8px; }
+
+/* Cards */
+.card {
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 20px;
+  margin-bottom: 14px; box-shadow: var(--shadow);
+  transition: border-color var(--transition);
+}
+.card:hover { border-color: color-mix(in srgb, var(--border) 50%, var(--accent) 20%); }
+.card h2 {
+  font-size: 13px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.8px; color: var(--text-muted);
+  margin-bottom: 16px;
+}
+
+/* Form fields */
+.field { margin-bottom: 14px; }
+.field label {
+  display: block; font-size: 12px; font-weight: 500;
+  color: var(--text-secondary); margin-bottom: 5px;
+  letter-spacing: 0.2px;
+}
+.field input, .field select {
+  width: 100%; padding: 9px 12px;
+  background: var(--bg-input); border: 1px solid var(--border);
+  border-radius: var(--radius); font-size: 14px; font-family: var(--font);
+  color: var(--text-primary); transition: all var(--transition);
+  outline: none;
+}
+.field input:focus, .field select:focus {
+  border-color: var(--border-focus);
+  background: var(--bg-input-focus);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+.field select { cursor: pointer; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+/* Buttons */
+.btn {
+  padding: 8px 16px; border: none; border-radius: var(--radius);
+  font-size: 13px; font-weight: 500; font-family: var(--font);
+  cursor: pointer; transition: all var(--transition);
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.btn-accent { background: var(--accent); color: #fff; }
+.btn-accent:hover { background: var(--accent-hover); transform: translateY(-1px); }
+.btn-danger { background: transparent; color: var(--danger); border: 1px solid rgba(239,91,91,0.3); }
+.btn-danger:hover { background: rgba(239,91,91,0.1); }
+.btn-ghost { background: var(--bg-input); color: var(--text-secondary); border: 1px solid var(--border); }
+.btn-ghost:hover { background: var(--bg-input-focus); color: var(--text-primary); }
+.btn-success { background: rgba(91,239,143,0.15); color: var(--success); border: 1px solid rgba(91,239,143,0.25); }
+.btn-success:hover { background: rgba(91,239,143,0.25); }
+
+/* Toggle switch */
+.toggle-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 12px 0; border-bottom: 1px solid var(--border);
+}
+.toggle-row:last-child { border-bottom: none; }
+.toggle-label { font-size: 14px; }
+.toggle-label small { display: block; font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.toggle {
+  width: 44px; height: 24px; border-radius: 12px;
+  background: var(--bg-input); border: 1px solid var(--border);
+  cursor: pointer; position: relative; transition: all var(--transition);
+}
+.toggle.on { background: var(--accent); border-color: var(--accent); }
+.toggle::after {
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: var(--text-secondary); transition: all var(--transition);
+}
+.toggle.on::after { left: 22px; background: #fff; }
+
+/* Zone cards */
+.zone-card {
+  background: var(--bg-input); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 14px;
+  margin-bottom: 8px; transition: all var(--transition);
+  display: flex; justify-content: space-between; align-items: center;
+}
+.zone-card:hover { border-color: color-mix(in srgb, var(--border) 50%, var(--accent) 30%); background: var(--bg-card-hover); }
+.zone-info { flex: 1; }
+.zone-name { font-weight: 600; font-size: 14px; }
+.zone-detail { font-size: 12px; color: var(--text-muted); margin-top: 3px; font-family: var(--mono); }
+.zone-actions { display: flex; gap: 6px; }
+
+/* Sensor picker */
+#sensor-list {
+  max-height: 180px; overflow-y: auto;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 4px; margin-top: 6px;
+}
+.sensor-item {
+  padding: 6px 10px; cursor: pointer; border-radius: 6px;
+  font-size: 13px; font-family: var(--mono); color: var(--text-secondary);
+  transition: all var(--transition);
+}
+.sensor-item:hover { background: var(--accent-glow); color: var(--text-primary); }
+.sensor-item.selected { background: var(--accent-glow); color: var(--accent); font-weight: 500; }
+
+/* Auth overlay */
+.auth-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.7); backdrop-filter: blur(8px);
+  display: flex; align-items: center; justify-content: center; z-index: 1000;
+}
+.auth-box {
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 32px; width: 400px; max-width: 90%;
+}
+.auth-box h2 { text-transform: none; font-size: 18px; color: var(--text-primary); }
+
+/* Toast */
+.toast {
+  position: fixed; bottom: 24px; right: 24px;
+  background: var(--bg-card); border: 1px solid var(--border);
+  color: var(--text-primary); padding: 12px 20px;
+  border-radius: var(--radius); display: none; z-index: 999;
+  font-size: 13px; box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+}
+
+/* Section divider */
+.section-gap { margin-top: 8px; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <h1>HATouch Admin</h1>
+    <span class="ver">v7.2</span>
+  </div>
+  <div class="header-right">
+    <button class="btn btn-success" onclick="generateYaml()">&#x2B07; Generate YAML</button>
+    <button class="theme-toggle" onclick="toggleTheme()" id="theme-btn" title="Toggle theme">&#x263E;</button>
+  </div>
+</div>
+
+<div id="auth-overlay" class="auth-overlay" style="display:none">
+  <div class="auth-box">
+    <h2>Authentication</h2>
+    <p style="font-size:13px;color:var(--text-muted);margin:12px 0 16px">Enter your HA long-lived access token.</p>
+    <div class="field">
+      <label>Access Token</label>
+      <input type="password" id="auth-token" placeholder="eyJ...">
+    </div>
+    <button class="btn btn-accent" onclick="authenticate()" style="width:100%;margin-top:8px;justify-content:center">Connect</button>
+  </div>
+</div>
+
+<div class="container">
+  <div id="status-bar" class="status-bar">Connecting...</div>
+
+  <!-- System Controls -->
+  <div class="card">
+    <h2>System Controls</h2>
+    <div class="toggle-row">
+      <div class="toggle-label">
+        Verbose Logging
+        <small>Detailed decision logging with [VERBOSE] prefix</small>
+      </div>
+      <div class="toggle" id="toggle-verbose" onclick="toggleVerbose()"></div>
+    </div>
+    <div class="toggle-row">
+      <div class="toggle-label">
+        BAF Linkage
+        <small>Link Big Ass Fan Auto Comfort to system demand</small>
+      </div>
+      <div class="toggle" id="toggle-baf" onclick="toggleBaf()"></div>
+    </div>
+    <div class="toggle-row">
+      <div class="toggle-label">
+        Solar Boost
+        <small>Activate AC on excess solar when battery is full</small>
+      </div>
+      <div class="toggle" id="toggle-solar-boost" onclick="toggleSolarBoost()"></div>
+    </div>
+  </div>
+
+  <!-- Global Settings -->
+  <div class="card">
+    <h2>Global Settings</h2>
+    <div class="row">
+      <div class="field">
+        <label title="Dead-band around each zone's target temperature. A zone is satisfied when within ±hysteresis of its target and will not re-demand until it drifts outside this range. Wider = less AC cycling, less precision. Narrower = tighter temperature control, more compressor starts. Recommended: 1.0–1.5°C.">Hysteresis (±°C) ⓘ</label>
+        <select id="cfg-hysteresis">
+          <option value="0.5">±0.5°C</option>
+          <option value="1.0" selected>±1.0°C</option>
+          <option value="1.5">±1.5°C</option>
+          <option value="2.0">±2.0°C</option>
+        </select>
+      </div>
+      <div class="field">
+        <label title="Minimum total room volume (m³) that must remain open at all times for safe airflow. If active zones would drop below this, the coordinator forces the largest available zone open regardless of demand (spill logic). Current house has 481m³ total across 7 zones. Recommended minimum: 160m³.">Min Open Volume (m³) ⓘ</label>
+        <input type="number" id="cfg-min-vol" step="0.1" value="50">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label title="Delay in seconds between a zone state change and the coordinator acting on it. Prevents rapid toggling when multiple zones change near-simultaneously. Recommended: 10s.">Transition Delay (s) ⓘ</label>
+        <input type="number" id="cfg-delay" step="1" value="10">
+      </div>
+      <div class="field">
+        <label title="Grace period in seconds after HATouch sets a climate entity value, during which echoed state changes from the BRC24Z4B9 wall controller are ignored. Prevents the wall controller's confirmation echo from being treated as a manual user override. Recommended: 5s.">Echo Grace (s) ⓘ</label>
+        <input type="number" id="cfg-echo" step="0.5" value="5">
+      </div>
+    </div>
+    <button class="btn btn-accent" onclick="saveGlobal()">Save Settings</button>
+  </div>
+
+  <!-- Zones -->
+  <div class="card">
+    <h2>Zones</h2>
+    <div id="zone-list"><p style="color:var(--text-muted)">Loading...</p></div>
+    <div class="section-gap">
+      <button class="btn btn-ghost" onclick="showAddZone()">+ Add Zone</button>
+    </div>
+  </div>
+
+  <div class="card" id="zone-editor" style="display:none">
+    <h2 id="editor-title">Add Zone</h2>
+    <div class="row">
+      <div class="field">
+        <label title="Unique identifier for this zone used internally by HATouch. Lowercase letters, numbers and underscores only. Cannot be changed after creation without deleting and re-adding the zone. Example: master, lottie, study.">Zone Key (lowercase, no spaces) ⓘ</label>
+        <input type="text" id="z-key" placeholder="e.g. garage">
+      </div>
+      <div class="field">
+        <label title="Human-readable name shown on the dashboard and in log messages. Can contain spaces and mixed case. Example: Master Bedroom, Kids Room.">Display Name ⓘ</label>
+        <input type="text" id="z-name" placeholder="e.g. Garage">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label title="The HA switch entity that controls this zone's damper. Each zone must have a unique damper. Zones already assigned to another zone are flagged. Changing this takes effect immediately — no restart required.">Damper Switch ⓘ</label>
+        <select id="z-damper"></select>
+      </div>
+      <div class="field">
+        <label title="Material Design Icons identifier shown on the dashboard card for this zone. Use mdi: prefix. Browse icons at pictogrammers.com/library/mdi. Examples: mdi:bed-king-outline, mdi:sofa-outline, mdi:desk.">Icon (MDI) ⓘ</label>
+        <input type="text" id="z-icon" value="mdi:thermostat">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label title="Physical air volume of the room in cubic metres. Used by the coordinator to calculate total open volume and enforce the minimum open volume (spill logic). Measure as length × width × ceiling height. Approximate is fine — used for relative weighting only.">Room Volume (m³) ⓘ</label>
+        <input type="number" id="z-volume" step="0.1" value="0">
+      </div>
+      <div class="field">
+        <label title="Minimum number of temperature sensors that must report a valid reading for this zone's temperature to be considered reliable. If fewer sensors are available, the fallback sensor is used instead. Set to 1 for single-sensor zones.">Min Reliable Sensors ⓘ</label>
+        <input type="number" id="z-min-rel" step="1" value="1" min="1" max="5">
+      </div>
+    </div>
+    <div class="field">
+      <label title="Temperature sensors used to calculate this zone's current temperature. Multiple sensors are averaged. Click a sensor to add it; click again to remove. Maximum 5 sensors per zone. At least one sensor is required.">Temperature Sensors (click to add, max 5) ⓘ</label>
+      <div id="z-sensors-selected" style="margin-bottom:6px;font-size:13px;color:var(--accent);font-family:var(--mono)"></div>
+      <input type="text" id="z-sensor-search" placeholder="Search sensors..." oninput="filterSensors()">
+      <div id="sensor-list"></div>
+    </div>
+    <div class="field">
+      <label title="Sensor used when fewer than Min Reliable Sensors are available. The Daikin indoor sensor is a safe default as it is always available but reflects return air temperature, not room temperature. Prefer a room sensor if one is consistently reliable.">Fallback Sensor ⓘ</label>
+      <select id="z-fallback"></select>
+    </div>
+    <div class="field">
+      <label title="Binary sensors (door/window contacts) linked to this zone for Solar Boost. Zone is excluded from solar boost if ANY listed sensor is open or unavailable. Click to add/remove. Leave empty if no sensors are fitted.">Window/Door Sensors — Solar Boost exclusion ⓘ</label>
+      <div id="z-window-sensors-selected" style="margin-bottom:6px;font-size:13px;color:var(--teal);font-family:var(--mono)">None selected</div>
+      <input type="text" id="z-window-sensor-search" placeholder="Search binary sensors..." oninput="filterWindowSensors()">
+      <div id="window-sensor-list" style="max-height:140px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--radius);padding:4px;margin-top:6px"></div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:4px">
+      <button class="btn btn-accent" onclick="saveZone()">Save Zone</button>
+      <button class="btn btn-ghost" onclick="hideEditor()">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Solar Boost -->
+  <div class="card">
+    <h2>Solar Boost</h2>
+
+    <div class="row">
+      <div class="field">
+        <label title="Minimum battery state of charge (%) before solar boost is allowed to activate. Prevents solar boost from running at the expense of stored energy. At 90% the battery has ~1kWh headroom before dropping below the threshold, providing a meaningful buffer against rapid discharge. Range: 50–100%. Recommended: 90%.">Battery SoC Threshold (%) ⓘ</label>
+        <input type="number" id="sb-soc" step="1" value="90" min="50" max="100">
+      </div>
+      <div class="field">
+        <label title="Minimum 5-minute average solar production (kW) required to activate solar boost. Note: Amber Electric curtails production to match demand, so this sensor reads low precisely when surplus is available. This check is currently disabled in v1.1 — the power budget check (grid import/export) is the primary activation guard. Leave at 2.5kW as a backstop only.">Min Solar Production (kW) ⓘ</label>
+        <input type="number" id="sb-production" step="0.1" value="2.5" min="0">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label title="Maximum rolling average grid draw (W) considered 'within budget'. At or below this value, the house is running on solar/battery with minimal grid import. Solar boost will activate and stay active as long as consumption stays below this. Negative = exporting. Current value 250W. Start broad and tighten as data accumulates.">Net Consumption Threshold (W) ⓘ</label>
+        <input type="number" id="sb-consumption" step="10" value="200" min="0">
+      </div>
+      <div class="field">
+        <label title="Maximum battery discharge rate (kW) allowed before solar boost is suspended. The Enphase 4×5P system shows regulation spikes of 0.13–1.14kW during normal surplus operation — set this above your typical spike level. Currently 1.0kW. Positive = discharging on this system. If nuisance shutdowns continue from spikes, increase slightly.">Battery Discharge Threshold (kW) ⓘ</label>
+        <input type="number" id="sb-battery-discharge" step="0.05" value="0.1" min="0">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label title="Maximum difference (°C) between a zone's current temperature and its target allowed for solar boost activation. Prevents solar boost activating when zones are far from setpoint, which would cause the Daikin to run at full compressor speed and exceed available solar. Currently disabled in v1.1 — the dynamic setpoint strategy handles this instead.">Max Temp Delta (°C) ⓘ</label>
+        <input type="number" id="sb-max-delta" step="0.5" value="6.0" min="1">
+      </div>
+      <div class="field">
+        <label title="How many degrees (°C) the setpoint moves toward the floor target each check interval. Smaller = gentler ramp, AC runs lighter, stays within solar budget longer. Larger = reaches comfort temperature faster but may overshoot budget. Recommended: 0.5°C. Range: 0.5–2.0°C.">Setpoint Step Size (°C) ⓘ</label>
+        <input type="number" id="sb-step" step="0.5" value="0.5" min="0.5" max="2.0">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label title="Earliest time solar boost can activate. Use HH:MM format. Example: 09:30 allows activation from 9:30am. Solar production is unreliable before mid-morning.">Time Window Start ⓘ</label>
+        <input type="time" id="sb-start" value="09:00" title="Earliest activation time. Must be before Time Window End.">
+      </div>
+      <div class="field">
+        <label title="Latest time solar boost can activate (exclusive). Use HH:MM format. Example: 15:30 prevents late-afternoon activation when solar may drop. Set earlier on days with afternoon shade.">Time Window End ⓘ</label>
+        <input type="time" id="sb-end" value="16:00" title="Latest activation time (exclusive). Must be after Time Window Start.">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label title="How often (seconds) the solar boost state machine evaluates power budget, steps the setpoint, and checks zone exclusions. Also controls overrun detection granularity — each overrun counts as one check interval. Recommended: 60s. Minimum: 30s.">Check Interval (s) ⓘ</label>
+        <input type="number" id="sb-check-interval" step="10" value="60" min="30">
+      </div>
+      <div class="field">
+        <label title="Length of the rolling average window (seconds) used to smooth the noisy net consumption sensor. Raw sensor is ±3.5kW; 300s (5 min) average is clean. Shorter = more responsive but noisier. Longer = more stable but slower to detect budget changes. Recommended: 300s.">Rolling Window (s) ⓘ</label>
+        <input type="number" id="sb-rolling-window" step="30" value="300" min="60">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label title="Number of consecutive check intervals with budget overrun before solar boost shuts down. At 60s intervals, 3 = ~3 minutes of sustained overrun. After the first overrun the system enters Holding state and steps the setpoint back. Only after this many consecutive overruns does it fully shut down. Recommended: 3.">Overrun Shutdown Count ⓘ</label>
+        <input type="number" id="sb-overrun-count" step="1" value="3" min="1">
+      </div>
+      <div class="field">
+        <label title="How long (seconds) solar boost is locked out after a shutdown before re-evaluating activation conditions. Prevents rapid re-activation on marginal solar days. 1800s = 30 minutes. Set to 0 to disable lockout (not recommended).">Lockout After Shutdown (s) ⓘ</label>
+        <input type="number" id="sb-lockout" step="60" value="1800" min="0">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label title="Extended lockout period (seconds) applied when the user manually turns the AC off during solar boost too many times in quick succession (see Back-off Trigger Count). 3600s = 1 hour. Prevents nuisance re-engagement on days where solar is genuinely insufficient.">Back-off Period (s) ⓘ</label>
+        <input type="number" id="sb-backoff" step="60" value="3600" min="0">
+      </div>
+      <div class="field">
+        <label title="Number of manual AC-off events within the back-off window that triggers the extended back-off period. Default: 3 manual offs within 30 minutes triggers a 1-hour lockout. Prevents solar boost repeatedly harassing the user on poor solar days.">Back-off Trigger Count ⓘ</label>
+        <input type="number" id="sb-backoff-count" step="1" value="3" min="1">
+      </div>
+    </div>
+
+    <p style="font-size:12px;color:var(--text-muted);margin:12px 0 8px">Sensor Entities</p>
+    <div class="field">
+      <label title="Entity ID for the solar production power sensor (kW). Uses local MQTT stream from vk2him/Enphase-Envoy-mqtt-json for 3-second updates. Currently curtailed by Amber Electric — not used as primary activation signal. Entity: sensor.envoy_mqtt_production_kw">Production Sensor ⓘ</label>
+      <input type="text" id="sb-prod-sensor" value="sensor.envoy_mqtt_production_kw" style="font-family:var(--mono);font-size:12px">
+    </div>
+    <div class="field">
+      <label title="Entity ID for the net grid import/export sensor (kW). This is the PRIMARY activation guard. Negative = exporting to grid (surplus). Positive = importing from grid (deficit). Uses local MQTT stream for 3-second updates. Entity: sensor.envoy_mqtt_consumption_kw">Net Consumption Sensor ⓘ</label>
+      <input type="text" id="sb-cons-sensor" value="sensor.envoy_mqtt_consumption_kw" style="font-family:var(--mono);font-size:12px">
+    </div>
+    <div class="field">
+      <label title="Entity ID for the battery state of charge sensor (%). Reports aggregate SoC across all 4 Enphase IQ 5P cells. Entity: sensor.envoy_122324113742_total_battery_percentage">Battery SoC Sensor ⓘ</label>
+      <input type="text" id="sb-soc-sensor" value="sensor.envoy_122324113742_total_battery_percentage" style="font-family:var(--mono);font-size:12px">
+    </div>
+    <div class="field">
+      <label title="Entity ID for the battery charge/discharge power sensor (kW). Sign convention: positive = discharging, negative = charging. Used as secondary activation guard alongside net consumption. Entity: sensor.envoy_mqtt_battery_kw">Battery Power Sensor ⓘ</label>
+      <input type="text" id="sb-batt-sensor" value="sensor.envoy_mqtt_battery_kw" style="font-family:var(--mono);font-size:12px">
+    </div>
+
+    <div style="margin-top:4px">
+      <button class="btn btn-accent" onclick="saveSolarBoost()">Save Solar Boost Settings</button>
+    </div>
+  </div>
+
+  <!-- Tech Debt Cleanup -->
+  <div class="card">
+    <h2>Maintenance</h2>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:12px">
+      Remove orphaned v6 entities that are no longer used by v7.
+    </p>
+    <button class="btn btn-danger" onclick="cleanupV6()">Remove v6 Orphaned Entities</button>
+    <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:4px">
+      AppDaemon Restart
+    </p>
+    <p style="font-size:12px;color:var(--text-muted);margin-bottom:8px">
+      ⏳ In-panel restart requires Supervisor API role permissions — deferred to next build. Restart manually via Settings → Add-ons → AppDaemon → Restart.
+    </p>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+var TOKEN = "bypass";
+var allSensors = [];
+var allSwitches = [];
+var allBinSensors = [];
+var selectedSensors = [];
+var selectedWindowSensors = [];
+var editingZone = null;
+
+// --- Time conversion helpers (decimal hour ↔ HH:MM for time picker) ---
+function decimalToTimePicker(decimal) {
+  // 9.5 → "09:30", 16 → "16:00"
+  var h = Math.floor(decimal);
+  var m = Math.round((decimal - h) * 60);
+  return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
+}
+function timePickerToDecimal(hhmm) {
+  // "09:30" → 9.5, "16:00" → 16
+  if (!hhmm) return 0;
+  var parts = hhmm.split(":");
+  return parseInt(parts[0], 10) + (parseInt(parts[1], 10) / 60);
+}
+
+// --- Theme ---
+function initTheme() {
+  var saved = localStorage.getItem("hatouch_theme") || "dark";
+  document.documentElement.setAttribute("data-theme", saved);
+  updateThemeBtn(saved);
+}
+function toggleTheme() {
+  var current = document.documentElement.getAttribute("data-theme");
+  var next = (current === "dark") ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", next);
+  localStorage.setItem("hatouch_theme", next);
+  updateThemeBtn(next);
+}
+function updateThemeBtn(theme) {
+  document.getElementById("theme-btn").innerHTML = (theme === "dark") ? "&#x2600;" : "&#x263E;";
+}
+initTheme();
+
+// --- Auth ---
+function authenticate() {
+  TOKEN = document.getElementById("auth-token").value.trim();
+  if (TOKEN.length < 20) { toast("Token too short"); return; }
+  document.getElementById("auth-overlay").style.display = "none";
+  loadAll();
+}
+
+// --- API ---
+function hdrs() {
+  return { "Authorization": "Bearer " + TOKEN, "Content-Type": "application/json" };
+}
+function api(endpoint, body) {
+  var url = "/api/appdaemon/" + endpoint;
+  var opts = { headers: hdrs() };
+  if (body) { opts.method = "POST"; opts.body = JSON.stringify(body); }
+  return fetch(url, opts)
+    .then(function(r) { return r.text(); })
+    .then(function(text) {
+      try { return JSON.parse(text); } catch(e) { return text; }
+    })
+    .catch(function(e) {
+      console.error("API error:", e);
+      toast("API error: " + e.message);
+      return null;
+    });
+}
+
+// --- Load ---
+function loadAll() {
+  showStatus("Loading configuration...");
+  Promise.all([
+    api("hatouch_api_config"),
+    api("hatouch_api_zones"),
+    api("hatouch_api_sensors"),
+    api("hatouch_api_switches"),
+    api("hatouch_api_toggles"),
+    api("hatouch_api_solar_boost"),
+    api("hatouch_api_binsensors")
+  ]).then(function(results) {
+    var cfg = results[0], zones = results[1], sensors = results[2], switches = results[3],
+        toggles = results[4], sb = results[5], binsensors = results[6];
+
+    var g = (typeof cfg === "string") ? JSON.parse(cfg) : (cfg || {});
+    document.getElementById("cfg-hysteresis").value = g.hysteresis || 1.0;
+    document.getElementById("cfg-min-vol").value = g.min_open_volume_m3 || 50;
+    document.getElementById("cfg-delay").value = g.transition_delay_s || 10;
+    document.getElementById("cfg-echo").value = g.echo_grace_s || 5;
+
+    allSensors = (typeof sensors === "string") ? JSON.parse(sensors) : (sensors || []);
+    allSwitches = (typeof switches === "string") ? JSON.parse(switches) : (switches || []);
+    allBinSensors = (typeof binsensors === "string") ? JSON.parse(binsensors) : (binsensors || []);
+
+    var z = (typeof zones === "string") ? JSON.parse(zones) : (zones || {});
+    window._lastZones = z;
+    renderZones(z);
+    populateSwitchDropdown();
+    populateFallbackDropdown();
+    populateWindowSensorDropdown();
+
+    // Toggles
+    var t = (typeof toggles === "string") ? JSON.parse(toggles) : (toggles || {});
+    setToggle("toggle-verbose", t.verbose === "on");
+    setToggle("toggle-baf", t.baf_link === "on");
+    setToggle("toggle-solar-boost", t.solar_boost === "on");
+
+    // Solar boost config
+    var s = (typeof sb === "string") ? JSON.parse(sb) : (sb || {});
+    if (s.battery_soc_threshold !== undefined) document.getElementById("sb-soc").value = s.battery_soc_threshold;
+    if (s.production_threshold_kw !== undefined) document.getElementById("sb-production").value = s.production_threshold_kw;
+    if (s.net_consumption_threshold_w !== undefined) document.getElementById("sb-consumption").value = s.net_consumption_threshold_w;
+    if (s.battery_discharging_threshold_kw !== undefined) document.getElementById("sb-battery-discharge").value = s.battery_discharging_threshold_kw;
+    if (s.max_temp_delta !== undefined) document.getElementById("sb-max-delta").value = s.max_temp_delta;
+    if (s.step_size !== undefined) document.getElementById("sb-step").value = s.step_size;
+    if (s.time_window_start !== undefined) document.getElementById("sb-start").value = decimalToTimePicker(s.time_window_start);
+    if (s.time_window_end !== undefined) document.getElementById("sb-end").value = decimalToTimePicker(s.time_window_end);
+    if (s.check_interval_s !== undefined) document.getElementById("sb-check-interval").value = s.check_interval_s;
+    if (s.rolling_window_s !== undefined) document.getElementById("sb-rolling-window").value = s.rolling_window_s;
+    if (s.overrun_shutdown_count !== undefined) document.getElementById("sb-overrun-count").value = s.overrun_shutdown_count;
+    if (s.lockout_s !== undefined) document.getElementById("sb-lockout").value = s.lockout_s;
+    if (s.backoff_s !== undefined) document.getElementById("sb-backoff").value = s.backoff_s;
+    if (s.backoff_trigger_count !== undefined) document.getElementById("sb-backoff-count").value = s.backoff_trigger_count;
+    if (s.production_sensor) document.getElementById("sb-prod-sensor").value = s.production_sensor;
+    if (s.net_consumption_sensor) document.getElementById("sb-cons-sensor").value = s.net_consumption_sensor;
+    if (s.battery_soc_sensor) document.getElementById("sb-soc-sensor").value = s.battery_soc_sensor;
+    if (s.battery_power_sensor) document.getElementById("sb-batt-sensor").value = s.battery_power_sensor;
+
+    showStatus("Connected \u2014 " + Object.keys(z).length + " zones, " + allSensors.length + " sensors");
+  }).catch(function(e) {
+    console.error("Load failed:", e);
+    showStatus("Load failed: " + e.message, true);
+  });
+}
+
+// --- Toggles ---
+function setToggle(id, on) {
+  var el = document.getElementById(id);
+  if (on) el.classList.add("on"); else el.classList.remove("on");
+}
+function toggleVerbose() {
+  var el = document.getElementById("toggle-verbose");
+  var newState = !el.classList.contains("on");
+  api("hatouch_api_toggle", { method: "POST", body: { entity: "verbose", state: newState ? "on" : "off" }})
+    .then(function() { setToggle("toggle-verbose", newState); toast("Verbose " + (newState ? "enabled" : "disabled")); });
+}
+function toggleBaf() {
+  var el = document.getElementById("toggle-baf");
+  var newState = !el.classList.contains("on");
+  api("hatouch_api_toggle", { method: "POST", body: { entity: "baf_link", state: newState ? "on" : "off" }})
+    .then(function() { setToggle("toggle-baf", newState); toast("BAF linkage " + (newState ? "enabled" : "disabled")); });
+}
+function toggleSolarBoost() {
+  var el = document.getElementById("toggle-solar-boost");
+  var newState = !el.classList.contains("on");
+  api("hatouch_api_toggle", { method: "POST", body: { entity: "solar_boost", state: newState ? "on" : "off" }})
+    .then(function() { setToggle("toggle-solar-boost", newState); toast("Solar Boost " + (newState ? "enabled" : "disabled")); });
+}
+
+// --- Zones ---
+function renderZones(zones) {
+  var el = document.getElementById("zone-list");
+  el.innerHTML = "";
+  var keys = Object.keys(zones);
+  if (keys.length === 0) {
+    el.innerHTML = '<p style="color:var(--text-muted)">No zones configured.</p>';
+    return;
+  }
+  keys.forEach(function(key) {
+    var cfg = zones[key];
+    var card = document.createElement("div");
+    card.className = "zone-card";
+
+    var info = document.createElement("div");
+    info.className = "zone-info";
+    var name = document.createElement("div");
+    name.className = "zone-name";
+    name.textContent = cfg.display_name || key;
+    info.appendChild(name);
+    var detail = document.createElement("div");
+    detail.className = "zone-detail";
+    var damperShort = (cfg.damper || "none").replace("switch.daikinap69299_", "");
+    detail.textContent = key + " \u2022 damper: " + damperShort + " \u2022 " + (cfg.sensors || []).length + " sensor" + ((cfg.sensors || []).length !== 1 ? "s" : "") + " \u2022 " + (cfg.volume_m3 || 0) + "m\u00b3";
+    info.appendChild(detail);
+    card.appendChild(info);
+
+    var acts = document.createElement("div");
+    acts.className = "zone-actions";
+    var editBtn = document.createElement("button");
+    editBtn.className = "btn btn-ghost";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", function() { editZone(key); });
+    acts.appendChild(editBtn);
+    var delBtn = document.createElement("button");
+    delBtn.className = "btn btn-danger";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", function() { deleteZone(key); });
+    acts.appendChild(delBtn);
+    card.appendChild(acts);
+    el.appendChild(card);
+  });
+}
+
+function getAssignedDampers() {
+  // Build map of damper entity_id → zone display_name for all saved zones
+  var assigned = {};
+  var zoneList = document.getElementById("zone-list");
+  if (!zoneList) return assigned;
+  // Pull from last loaded zones data
+  if (window._lastZones) {
+    Object.keys(window._lastZones).forEach(function(k) {
+      var z = window._lastZones[k];
+      if (z.damper) assigned[z.damper] = z.display_name || k;
+    });
+  }
+  return assigned;
+}
+function populateSwitchDropdown() {
+  var sel = document.getElementById("z-damper");
+  sel.innerHTML = '<option value="">-- Select --</option>';
+  var assigned = getAssignedDampers();
+  allSwitches.forEach(function(s) {
+    var opt = document.createElement("option");
+    opt.value = s.entity_id;
+    // Show friendly name (physical label) + entity_id for clarity
+    var label = s.friendly_name || s.entity_id;
+    var suffix = "";
+    // Flag if already assigned to another zone (but not the one being edited)
+    if (assigned[s.entity_id] && assigned[s.entity_id] !== (editingZone || "")) {
+      suffix = " [used by: " + assigned[s.entity_id] + "]";
+    }
+    opt.textContent = label + " (" + s.entity_id + ")" + suffix;
+    sel.appendChild(opt);
+  });
+}
+function populateFallbackDropdown() {
+  var sel = document.getElementById("z-fallback");
+  sel.innerHTML = "";
+  var def = document.createElement("option");
+  def.value = "sensor.faikinair_inside_temperature";
+  def.textContent = "Daikin Indoor (default)";
+  sel.appendChild(def);
+  allSensors.forEach(function(s) {
+    var opt = document.createElement("option");
+    opt.value = s.entity_id; opt.textContent = s.entity_id;
+    sel.appendChild(opt);
+  });
+}
+function populateWindowSensorDropdown(selected) {
+  // Legacy shim — ignored, multi-select is populated via filterWindowSensors()
+  if (selected && typeof selected === "string") {
+    selectedWindowSensors = [selected];
+  }
+  filterWindowSensors();
+  renderWindowSensorsSelected();
+}
+function filterWindowSensors() {
+  var q = (document.getElementById("z-window-sensor-search") || {}).value || "";
+  q = q.toLowerCase();
+  var el = document.getElementById("window-sensor-list");
+  if (!el) return;
+  el.innerHTML = "";
+  allBinSensors.filter(function(s) {
+    return s.entity_id.toLowerCase().indexOf(q) >= 0 ||
+           (s.friendly_name || "").toLowerCase().indexOf(q) >= 0;
+  }).slice(0, 30).forEach(function(s) {
+    var item = document.createElement("div");
+    item.className = "sensor-item" + (selectedWindowSensors.indexOf(s.entity_id) >= 0 ? " selected" : "");
+    var dc = s.device_class ? " [" + s.device_class + "]" : "";
+    item.textContent = (s.friendly_name || s.entity_id) + dc;
+    item.title = s.entity_id;
+    item.addEventListener("click", function() { toggleWindowSensor(s.entity_id); });
+    el.appendChild(item);
+  });
+}
+function toggleWindowSensor(eid) {
+  var idx = selectedWindowSensors.indexOf(eid);
+  if (idx >= 0) selectedWindowSensors.splice(idx, 1);
+  else selectedWindowSensors.push(eid);
+  renderWindowSensorsSelected();
+  filterWindowSensors();
+}
+function renderWindowSensorsSelected() {
+  var el = document.getElementById("z-window-sensors-selected");
+  if (el) el.innerText = selectedWindowSensors.length ? selectedWindowSensors.join(", ") : "None selected";
+}
+function filterSensors() {
+  var q = document.getElementById("z-sensor-search").value.toLowerCase();
+  var el = document.getElementById("sensor-list");
+  el.innerHTML = "";
+  allSensors.filter(function(s) {
+    return s.entity_id.toLowerCase().indexOf(q) >= 0 || (s.friendly_name || "").toLowerCase().indexOf(q) >= 0;
+  }).slice(0, 20).forEach(function(s) {
+    var item = document.createElement("div");
+    item.className = "sensor-item" + (selectedSensors.indexOf(s.entity_id) >= 0 ? " selected" : "");
+    item.textContent = s.entity_id + " (" + s.state + ")";
+    item.addEventListener("click", function() { toggleSensor(s.entity_id); });
+    el.appendChild(item);
+  });
+}
+function toggleSensor(eid) {
+  var idx = selectedSensors.indexOf(eid);
+  if (idx >= 0) selectedSensors.splice(idx, 1);
+  else if (selectedSensors.length < 5) selectedSensors.push(eid);
+  else { toast("Max 5 sensors"); return; }
+  document.getElementById("z-sensors-selected").innerText = selectedSensors.join(", ") || "None selected";
+  filterSensors();
+}
+function showAddZone() {
+  editingZone = null;
+  document.getElementById("editor-title").innerText = "Add Zone";
+  document.getElementById("z-key").value = ""; document.getElementById("z-key").disabled = false;
+  document.getElementById("z-name").value = "";
+  document.getElementById("z-damper").value = "";
+  document.getElementById("z-icon").value = "mdi:thermostat";
+  document.getElementById("z-volume").value = 0;
+  document.getElementById("z-min-rel").value = 1;
+  document.getElementById("z-fallback").value = "sensor.faikinair_inside_temperature";
+  selectedWindowSensors = [];
+  renderWindowSensorsSelected();
+  filterWindowSensors();
+  selectedSensors = [];
+  document.getElementById("z-sensors-selected").innerText = "None selected";
+  document.getElementById("zone-editor").style.display = "block";
+  filterSensors();
+}
+function editZone(key) {
+  api("hatouch_api_zones").then(function(zones) {
+    var z = ((typeof zones === "string") ? JSON.parse(zones) : zones)[key];
+    if (!z) return;
+    editingZone = key;
+    document.getElementById("editor-title").innerText = "Edit: " + (z.display_name || key);
+    document.getElementById("z-key").value = key; document.getElementById("z-key").disabled = true;
+    document.getElementById("z-name").value = z.display_name || "";
+    document.getElementById("z-damper").value = z.damper || "";
+    document.getElementById("z-icon").value = z.icon || "mdi:thermostat";
+    document.getElementById("z-volume").value = z.volume_m3 || 0;
+    document.getElementById("z-min-rel").value = z.min_reliable_sensors || 1;
+    document.getElementById("z-fallback").value = z.fallback_sensor || "sensor.faikinair_inside_temperature";
+    populateWindowSensorDropdown("");
+    selectedWindowSensors = [];
+    // Support both new array format and legacy single-string
+    if (Array.isArray(z.window_sensors)) {
+      selectedWindowSensors = z.window_sensors.filter(Boolean);
+    } else if (z.window_sensor) {
+      selectedWindowSensors = [z.window_sensor];
+    }
+    renderWindowSensorsSelected();
+    selectedSensors = z.sensors || [];
+    document.getElementById("z-sensors-selected").innerText = selectedSensors.join(", ") || "None";
+    document.getElementById("zone-editor").style.display = "block";
+    filterSensors();
+  });
+}
+function saveZone() {
+  var key = document.getElementById("z-key").value.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (!key) { toast("Zone key required"); return; }
+  var config = {
+    display_name: document.getElementById("z-name").value.trim(),
+    damper: document.getElementById("z-damper").value,
+    icon: document.getElementById("z-icon").value.trim(),
+    volume_m3: parseFloat(document.getElementById("z-volume").value) || 0,
+    min_reliable_sensors: parseInt(document.getElementById("z-min-rel").value) || 1,
+    sensors: selectedSensors,
+    fallback_sensor: document.getElementById("z-fallback").value,
+    window_sensors: selectedWindowSensors.slice()
+  };
+  var action = editingZone ? "update" : "create";
+  api("hatouch_api_zone", { method: "POST", body: { action: action, key: key, config: config } })
+    .then(function(r) { toast((r && r.message) || (r && r.error) || "Done"); hideEditor(); loadAll(); });
+}
+function deleteZone(key) {
+  if (!confirm('Delete zone "' + key + '"? HA restart required.')) return;
+  api("hatouch_api_zone", { method: "POST", body: { action: "delete", key: key } })
+    .then(function(r) { toast((r && r.message) || (r && r.error) || "Done"); loadAll(); });
+}
+function hideEditor() { document.getElementById("zone-editor").style.display = "none"; }
+
+// --- Global settings ---
+function saveGlobal() {
+  var body = {
+    hysteresis: parseFloat(document.getElementById("cfg-hysteresis").value),
+    min_open_volume_m3: parseFloat(document.getElementById("cfg-min-vol").value),
+    transition_delay_s: parseInt(document.getElementById("cfg-delay").value),
+    echo_grace_s: parseFloat(document.getElementById("cfg-echo").value)
+  };
+  api("hatouch_api_config", { method: "POST", body: body }).then(function() { toast("Settings saved"); });
+}
+
+// --- Solar Boost settings ---
+function saveSolarBoost() {
+  var body = {
+    battery_soc_threshold: parseFloat(document.getElementById("sb-soc").value),
+    production_threshold_kw: parseFloat(document.getElementById("sb-production").value),
+    net_consumption_threshold_w: parseFloat(document.getElementById("sb-consumption").value),
+    battery_discharging_threshold_kw: parseFloat(document.getElementById("sb-battery-discharge").value),
+    max_temp_delta: parseFloat(document.getElementById("sb-max-delta").value),
+    step_size: parseFloat(document.getElementById("sb-step").value),
+    time_window_start: timePickerToDecimal(document.getElementById("sb-start").value),
+    time_window_end: timePickerToDecimal(document.getElementById("sb-end").value),
+    check_interval_s: parseInt(document.getElementById("sb-check-interval").value),
+    rolling_window_s: parseInt(document.getElementById("sb-rolling-window").value),
+    overrun_shutdown_count: parseInt(document.getElementById("sb-overrun-count").value),
+    lockout_s: parseInt(document.getElementById("sb-lockout").value),
+    backoff_s: parseInt(document.getElementById("sb-backoff").value),
+    backoff_trigger_count: parseInt(document.getElementById("sb-backoff-count").value),
+    production_sensor: document.getElementById("sb-prod-sensor").value.trim(),
+    net_consumption_sensor: document.getElementById("sb-cons-sensor").value.trim(),
+    battery_soc_sensor: document.getElementById("sb-soc-sensor").value.trim(),
+    battery_power_sensor: document.getElementById("sb-batt-sensor").value.trim()
+  };
+  api("hatouch_api_solar_boost", { method: "POST", body: body })
+    .then(function(r) { toast((r && r.message) || (r && r.error) || "Saved"); });
+}
+
+// --- Generate YAML ---
+function generateYaml() {
+  api("hatouch_api_generate").then(function(r) {
+    if (r && r.yaml) {
+      var blob = new Blob([r.yaml], { type: "text/plain" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = "hatouch.yaml"; a.click();
+      toast("YAML downloaded \u2014 copy to packages/ and restart HA");
+    } else { toast((r && r.error) || "Generation failed"); }
+  });
+}
+
+// --- Cleanup v6 ---
+function cleanupV6() {
+  if (!confirm("This will remove 8 orphaned v6 entities:\n\n" +
+    "\u2022 script.hatouch_coordinator_logic\n" +
+    "\u2022 input_datetime.hatouch_last_on\n" +
+    "\u2022 input_datetime.hatouch_last_off\n" +
+    "\u2022 input_number.hatouch_min_open_zones\n" +
+    "\u2022 input_number.hatouch_ac_offset_cool\n" +
+    "\u2022 input_number.hatouch_ac_offset_heat\n" +
+    "\u2022 input_number.hatouch_min_on_minutes\n" +
+    "\u2022 input_number.hatouch_min_off_minutes\n" +
+    "\u2022 sensor.hatouch_offline_zones\n\n" +
+    "Continue?")) return;
+  api("hatouch_api_cleanup", { method: "POST", body: {} })
+    .then(function(r) { toast((r && r.message) || "Cleanup complete"); });
+}
+
+// --- Helpers ---
+function showStatus(msg, isError) {
+  var el = document.getElementById("status-bar");
+  el.textContent = msg;
+  el.className = "status-bar" + (isError ? " error" : "");
+}
+function toast(msg) {
+  var el = document.getElementById("toast");
+  el.innerText = msg; el.style.display = "block";
+  setTimeout(function() { el.style.display = "none"; }, 4000);
+}
+
+// --- Auto start ---
+loadAll();
+</script>
+</body>
+</html>

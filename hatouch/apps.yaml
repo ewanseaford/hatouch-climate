@@ -1,0 +1,17 @@
+# ==========================================================================
+# HATouch v7.1 — AppDaemon App Registration
+# ==========================================================================
+# Place in: /addon_configs/a0d7b954_appdaemon/apps/hatouch/apps.yaml
+# ==========================================================================
+
+hatouch_coordinator:
+  module: hatouch_coordinator
+  class: HATouchCoordinator
+
+hatouch_admin:
+  module: hatouch_admin
+  class: HATouchAdmin
+
+hatouch_solar_boost:
+  module: hatouch_solar_boost
+  class: SolarBoostApp

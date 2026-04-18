@@ -1,0 +1,767 @@
+title: HATouch Climate
+views:
+  - title: Climate Control
+    path: hatouch
+    icon: mdi:hvac
+    type: sections
+    sections:
+
+      # ====================================================================
+      # LEFT COLUMN — System Status + Solar + Controls + Scenes
+      # ====================================================================
+      - title: ""
+        type: grid
+        cards:
+
+          # ──────────────────────────────────────────────────────────────
+          # SYSTEM STATUS — compact table (button-card CSS grid)
+          # Renders as:  Label          Value
+          #              System         System Off
+          #              Effective sp   21°C
+          #              ...
+          # ──────────────────────────────────────────────────────────────
+          - type: custom:button-card
+            entity: sensor.hatouch_system_status
+            show_name: false
+            show_icon: false
+            show_state: false
+            layout: vertical
+            styles:
+              grid:
+                - grid-template-areas: '"content"'
+                - grid-template-rows: min-content
+              card:
+                - padding: 14px 16px
+              custom_fields:
+                content:
+                  - justify-self: start
+                  - text-align: left
+                  - width: 100%
+            custom_fields:
+              content: |
+                [[[
+                  const summary = states['sensor.hatouch_dashboard_summary'];
+                  const setpoint = states['sensor.hatouch_effective_setpoint'];
+                  const openZones = states['sensor.hatouch_open_zones'];
+                  const modeDisp = states['sensor.hatouch_mode_display'];
+
+                  const zoneKeys = ['master','lottie','study','saxon','pixie','family','living'];
+                  let spillActive = false;
+                  let sensorWarn = false;
+                  for (const z of zoneKeys) {
+                    const ent = states['sensor.hatouch_zone_' + z + '_status'];
+                    if (ent && ent.state === 'Forced Open') spillActive = true;
+                    if (ent && ent.state === 'Sensor Warning') sensorWarn = true;
+                  }
+
+                  const sumState = summary ? summary.state : 'Unknown';
+                  let sumColour = 'var(--primary-text-color)';
+                  if (sumState === 'FAULT') sumColour = '#F44336';
+                  else if (sumState.includes('Running')) sumColour = '#4CAF50';
+                  else if (sumState === 'Idle') sumColour = '#FFC107';
+
+                  const spVal = setpoint ? setpoint.state : 'N/A';
+                  const spText = (['N/A','unavailable','unknown'].includes(spVal))
+                    ? 'No demand' : spVal + '°C';
+                  const ozVal = openZones ? openZones.state : '0';
+                  const modeVal = modeDisp ? modeDisp.state : 'Off';
+
+                  const spillText = spillActive
+                    ? '<span style="color:#009688;font-weight:600">Active</span>'
+                    : 'Inactive';
+                  const sensorHTML = sensorWarn
+                    ? '<ha-icon icon="mdi:thermometer-alert" style="--mdc-icon-size:18px;color:#FF5722"></ha-icon>'
+                    : '<ha-icon icon="mdi:thermometer-check" style="--mdc-icon-size:18px;color:#4CAF50"></ha-icon>';
+
+                  const lbl = 'color:var(--secondary-text-color);text-align:left';
+                  const val = 'text-align:right;font-weight:600';
+
+                  return `
+                    <div style="font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:var(--secondary-text-color);margin-bottom:8px;text-align:left">SYSTEM STATUS</div>
+                    <div style="display:grid;grid-template-columns:auto 1fr;gap:1px 12px;font-size:14px;line-height:1.9">
+                      <span style="${lbl}">System</span>
+                      <span style="text-align:right;font-weight:700;color:${sumColour}">${sumState}</span>
+                      <span style="${lbl}">Effective setpoint</span>
+                      <span style="${val}">${spText}</span>
+                      <span style="${lbl}">Open zones</span>
+                      <span style="${val}">${ozVal} of 7</span>
+                      <span style="${lbl}">Active mode</span>
+                      <span style="${val}">${modeVal}</span>
+                      <span style="${lbl}">Spill protection</span>
+                      <span style="${val}">${spillText}</span>
+                      <span style="${lbl}">Sensor health</span>
+                      <span style="${val}">${sensorHTML}</span>
+                    </div>
+                  `;
+                ]]]
+
+          # ──────────────────────────────────────────────────────────────
+          # SOLAR BOOST — compact table (same style)
+          # Label-left, value + RAG dot right. Single card, no dividers.
+          # ──────────────────────────────────────────────────────────────
+          - type: custom:button-card
+            entity: sensor.hatouch_solar_boost_state
+            show_name: false
+            show_icon: false
+            show_state: false
+            layout: vertical
+            styles:
+              grid:
+                - grid-template-areas: '"content"'
+                - grid-template-rows: min-content
+              card:
+                - padding: 14px 16px
+              custom_fields:
+                content:
+                  - justify-self: start
+                  - text-align: left
+                  - width: 100%
+            custom_fields:
+              content: |
+                [[[
+                  const sb = states['sensor.hatouch_solar_boost_state'];
+                  const sbSp = states['sensor.hatouch_solar_boost_setpoint'];
+                  const avg = states['sensor.hatouch_solar_boost_avg_power'];
+                  const soc = states['sensor.envoy_122324113742_total_battery_percentage'];
+                  const batt = states['sensor.envoy_mqtt_battery_kw'];
+                  const prod = states['sensor.envoy_mqtt_production_kw'];
+                  const cons = states['sensor.envoy_mqtt_consumption_kw'];
+
+                  // Battery icon based on SoC level
+                  const battIcon = (soc, colour) => {
+                    let icon = 'mdi:battery';
+                    if (soc < 10) icon = 'mdi:battery-outline';
+                    else if (soc < 20) icon = 'mdi:battery-10';
+                    else if (soc < 30) icon = 'mdi:battery-20';
+                    else if (soc < 40) icon = 'mdi:battery-30';
+                    else if (soc < 50) icon = 'mdi:battery-40';
+                    else if (soc < 60) icon = 'mdi:battery-50';
+                    else if (soc < 70) icon = 'mdi:battery-60';
+                    else if (soc < 80) icon = 'mdi:battery-70';
+                    else if (soc < 90) icon = 'mdi:battery-80';
+                    else if (soc < 100) icon = 'mdi:battery-90';
+                    return `<ha-icon icon="${icon}" style="--mdc-icon-size:20px;color:${colour};vertical-align:middle"></ha-icon>`;
+                  };
+
+                  const solarIcon = (colour) => `<ha-icon icon="mdi:solar-power" style="--mdc-icon-size:20px;color:${colour};vertical-align:middle"></ha-icon>`;
+                  const netIcon = (colour) => `<ha-icon icon="mdi:transmission-tower" style="--mdc-icon-size:20px;color:${colour};vertical-align:middle"></ha-icon>`;
+
+                  const sState = sb ? sb.state : 'inactive';
+                  let sbText = 'Inactive';
+                  if (sState === 'monitoring') sbText = 'Monitoring — ' + (sbSp ? sbSp.state : '?') + '°C';
+                  else if (sState === 'holding') sbText = 'Holding — overrun';
+                  else if (sState === 'starting') sbText = 'Starting...';
+                  else if (sState === 'shutdown') sbText = 'Shutdown';
+
+                  const socVal = soc ? parseFloat(soc.state) : 0;
+                  const battVal = batt ? parseFloat(batt.state) : 0;
+                  let battDotC = '#F44336';
+                  if (socVal >= 90) battDotC = '#4CAF50';
+                  else if (socVal >= 50) battDotC = '#FFC107';
+
+                  const avgVal = avg ? parseFloat(avg.state) : 0;
+                  const avgW = Math.round(avgVal * 1000);
+                  let netDotC = '#4CAF50';
+                  if (avgVal > 1.0) netDotC = '#F44336';
+                  else if (avgVal > 0.2) netDotC = '#FFC107';
+
+                  const prodVal = prod ? parseFloat(prod.state) : 0;
+                  const consVal = cons ? parseFloat(cons.state) : 0;
+                  let prodDotC = '#F44336';
+                  if (prodVal >= 2.5) prodDotC = '#4CAF50';
+                  else if (prodVal > 0) prodDotC = '#FFC107';
+
+                  const lbl = 'color:var(--secondary-text-color);text-align:left';
+                  const val = 'text-align:right;font-weight:600';
+
+                  return `
+                    <div style="font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:var(--secondary-text-color);margin-bottom:8px;text-align:left">SOLAR BOOST</div>
+                    <div style="display:grid;grid-template-columns:auto 1fr;gap:1px 12px;font-size:14px;line-height:1.9">
+                      <span style="${lbl}">Solar boost</span>
+                      <span style="${val}">${sbText}</span>
+                      <span style="${lbl}">Battery</span>
+                      <span style="${val}">${socVal.toFixed(1)}% ${battIcon(socVal, battDotC)}</span>
+                      <span style="${lbl}">Net power</span>
+                      <span style="${val}">${avgW}W ${netIcon(netDotC)}</span>
+                      <span style="${lbl}">Solar production</span>
+                      <span style="${val}">${prodVal.toFixed(2)}kW ${solarIcon(prodDotC)}</span>
+                    </div>
+                    <div style="font-size:12px;color:var(--secondary-text-color);font-style:italic;margin-top:6px;text-align:left">Expands when active with setpoint + zone details</div>
+                  `;
+                ]]]
+
+          # ── Solar Boost toggle ──
+          - type: custom:mushroom-entity-card
+            entity: input_boolean.hatouch_solar_boost_enabled
+            name: Solar Boost
+            icon: mdi:solar-power
+            tap_action:
+              action: toggle
+            card_mod:
+              style: |
+                ha-card { --ha-card-box-shadow: none; }
+
+          # ── Controls ──
+          - type: custom:mushroom-select-card
+            entity: input_select.hatouch_master_mode
+            name: Operating Mode
+            icon: mdi:thermostat
+
+          - type: custom:mushroom-template-card
+            primary: Fan Speed
+            secondary: "{{ state_attr('climate.faikinair', 'fan_mode') | default('N/A') | title }}"
+            icon: mdi:fan
+            icon_color: cyan
+            tap_action:
+              action: more-info
+              entity: climate.faikinair
+
+          - type: custom:mushroom-template-card
+            primary: BAF Auto Comfort
+            secondary: >-
+              {% set b = states('sensor.hatouch_baf_status') %}
+              {% if b == 'active' %}Active — {{ state_attr('sensor.hatouch_baf_status', 'target') }}°C
+              {% elif b == 'unlinked' %}Manual Control
+              {% elif b in ['unavailable', 'unknown'] %}Status Pending
+              {% else %}Off{% endif %}
+            icon: mdi:fan
+            icon_color: "{% set b = states('sensor.hatouch_baf_status') %}{% if b == 'active' %}green{% elif b == 'unlinked' %}cyan{% else %}grey{% endif %}"
+            tap_action:
+              action: more-info
+              entity: climate.living_room_auto_comfort
+
+          # ── Scenes ──
+          # NOTE: tooltips on chips don't work reliably due to Mushroom's shadow DOM.
+          # Switched to equal-width chips instead.
+          - type: custom:mushroom-chips-card
+            alignment: justify
+            chips:
+              - type: template
+                icon: mdi:weather-sunny
+                icon_color: amber
+                content: Day
+                tap_action:
+                  action: perform-action
+                  perform_action: scene.turn_on
+                  target:
+                    entity_id: scene.hatouch_day
+              - type: template
+                icon: mdi:weather-night
+                icon_color: indigo
+                content: Night
+                tap_action:
+                  action: perform-action
+                  perform_action: scene.turn_on
+                  target:
+                    entity_id: scene.hatouch_night
+              - type: template
+                icon: mdi:home-export-outline
+                icon_color: teal
+                content: Away
+                tap_action:
+                  action: perform-action
+                  perform_action: scene.turn_on
+                  target:
+                    entity_id: scene.hatouch_away
+              - type: template
+                icon: mdi:briefcase
+                icon_color: blue
+                content: Work
+                tap_action:
+                  action: perform-action
+                  perform_action: scene.turn_on
+                  target:
+                    entity_id: scene.hatouch_scene_work
+              - type: template
+                icon: mdi:power
+                icon_color: red
+                content: "Off"
+                tap_action:
+                  action: perform-action
+                  perform_action: scene.turn_on
+                  target:
+                    entity_id: scene.hatouch_off
+            card_mod:
+              style: |
+                ha-card {
+                  --ha-card-box-shadow: none;
+                }
+                .chip-container {
+                  display: grid !important;
+                  grid-template-columns: repeat(5, 1fr) !important;
+                  gap: 6px !important;
+                }
+                .chip-container > * {
+                  width: 100% !important;
+                }
+
+      # ====================================================================
+      # RIGHT COLUMN — All Zones
+      # ====================================================================
+      - title: All zones
+        type: grid
+        max_columns: 1
+        cards:
+
+          # --- Master Bedroom ---
+          - type: custom:stack-in-card
+            card_mod:
+              style: |
+                ha-card {
+                  {% set s = states('sensor.hatouch_zone_master_status') %}
+                  {% set on = is_state('input_boolean.hatouch_zone_master_enabled', 'on') %}
+                  {% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}
+                  {% if not on %}opacity: 0.45; border-left: 3px solid var(--divider-color) !important;
+                  {% elif s == 'Demanding' and m == 'heating' %}border-left: 3px solid #FF9800 !important;
+                  {% elif s == 'Demanding' %}border-left: 3px solid #2196F3 !important;
+                  {% elif s == 'Sensor Warning' %}border-left: 3px solid #FF5722 !important;
+                  {% elif s == 'Forced Open' %}border-left: 3px solid #009688 !important;
+                  {% else %}border-left: 3px solid #4CAF50 !important;{% endif %}
+                }
+            cards:
+              - type: custom:mushroom-template-card
+                primary: Master Bedroom
+                secondary: "{{ states('sensor.hatouch_zone_master_temperature') | default('--') }}°C → {{ states('input_number.hatouch_zone_master_target') }}°C"
+                icon: mdi:bed-king-outline
+                icon_color: "{% set s = states('sensor.hatouch_zone_master_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'heating' %}orange{% elif s == 'Demanding' %}blue{% elif s == 'Forced Open' %}teal{% elif s == 'Sensor Warning' %}amber{% elif s == 'Off' %}disabled{% else %}green{% endif %}"
+                badge_icon: "{% set s = states('sensor.hatouch_zone_master_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'cooling' %}mdi:snowflake{% elif s == 'Demanding' %}mdi:fire{% elif s == 'Sensor Warning' %}mdi:alert{% elif s == 'Off' %}mdi:power{% elif s == 'Forced Open' %}mdi:shield-check-outline{% else %}mdi:check{% endif %}"
+                badge_color: "{% set s = states('sensor.hatouch_zone_master_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'heating' %}orange{% elif s == 'Demanding' %}blue{% elif s == 'Sensor Warning' %}red{% elif s == 'Off' %}disabled{% elif s == 'Forced Open' %}teal{% else %}green{% endif %}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.hatouch_zone_master_enabled
+                card_mod:
+                  style: |
+                    ha-card { --ha-card-box-shadow: none; margin-bottom: -16px; }
+              - type: custom:mushroom-number-card
+                entity: input_number.hatouch_zone_master_target
+                display_mode: slider
+                card_mod:
+                  style: |
+                    ha-card { --ha-card-box-shadow: none; margin-bottom: -8px; }
+                    mushroom-state-item { display: none !important; }
+                    mushroom-number-value-control { --control-height: 6px; }
+
+          # --- Lottie ---
+          - type: custom:stack-in-card
+            card_mod:
+              style: |
+                ha-card {
+                  {% set s = states('sensor.hatouch_zone_lottie_status') %}
+                  {% set on = is_state('input_boolean.hatouch_zone_lottie_enabled', 'on') %}
+                  {% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}
+                  {% if not on %}opacity: 0.45; border-left: 3px solid var(--divider-color) !important;
+                  {% elif s == 'Demanding' and m == 'heating' %}border-left: 3px solid #FF9800 !important;
+                  {% elif s == 'Demanding' %}border-left: 3px solid #2196F3 !important;
+                  {% elif s == 'Sensor Warning' %}border-left: 3px solid #FF5722 !important;
+                  {% elif s == 'Forced Open' %}border-left: 3px solid #009688 !important;
+                  {% else %}border-left: 3px solid #4CAF50 !important;{% endif %}
+                }
+            cards:
+              - type: custom:mushroom-template-card
+                primary: Lottie
+                secondary: "{{ states('sensor.hatouch_zone_lottie_temperature') | default('--') }}°C → {{ states('input_number.hatouch_zone_lottie_target') }}°C"
+                icon: mdi:bed-outline
+                icon_color: "{% set s = states('sensor.hatouch_zone_lottie_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'heating' %}orange{% elif s == 'Demanding' %}blue{% elif s == 'Forced Open' %}teal{% elif s == 'Sensor Warning' %}amber{% elif s == 'Off' %}disabled{% else %}green{% endif %}"
+                badge_icon: "{% set s = states('sensor.hatouch_zone_lottie_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'cooling' %}mdi:snowflake{% elif s == 'Demanding' %}mdi:fire{% elif s == 'Sensor Warning' %}mdi:alert{% elif s == 'Off' %}mdi:power{% elif s == 'Forced Open' %}mdi:shield-check-outline{% else %}mdi:check{% endif %}"
+                badge_color: "{% set s = states('sensor.hatouch_zone_lottie_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'heating' %}orange{% elif s == 'Demanding' %}blue{% elif s == 'Sensor Warning' %}red{% elif s == 'Off' %}disabled{% elif s == 'Forced Open' %}teal{% else %}green{% endif %}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.hatouch_zone_lottie_enabled
+                card_mod:
+                  style: |
+                    ha-card { --ha-card-box-shadow: none; margin-bottom: -16px; }
+              - type: custom:mushroom-number-card
+                entity: input_number.hatouch_zone_lottie_target
+                display_mode: slider
+                card_mod:
+                  style: |
+                    ha-card { --ha-card-box-shadow: none; margin-bottom: -8px; }
+                    mushroom-state-item { display: none !important; }
+                    mushroom-number-value-control { --control-height: 6px; }
+
+          # --- Saxon ---
+          - type: custom:stack-in-card
+            card_mod:
+              style: |
+                ha-card {
+                  {% set s = states('sensor.hatouch_zone_saxon_status') %}
+                  {% set on = is_state('input_boolean.hatouch_zone_saxon_enabled', 'on') %}
+                  {% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}
+                  {% if not on %}opacity: 0.45; border-left: 3px solid var(--divider-color) !important;
+                  {% elif s == 'Demanding' and m == 'heating' %}border-left: 3px solid #FF9800 !important;
+                  {% elif s == 'Demanding' %}border-left: 3px solid #2196F3 !important;
+                  {% elif s == 'Sensor Warning' %}border-left: 3px solid #FF5722 !important;
+                  {% elif s == 'Forced Open' %}border-left: 3px solid #009688 !important;
+                  {% else %}border-left: 3px solid #4CAF50 !important;{% endif %}
+                }
+            cards:
+              - type: custom:mushroom-template-card
+                primary: Saxon
+                secondary: "{{ states('sensor.hatouch_zone_saxon_temperature') | default('--') }}°C → {{ states('input_number.hatouch_zone_saxon_target') }}°C"
+                icon: mdi:bed-outline
+                icon_color: "{% set s = states('sensor.hatouch_zone_saxon_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'heating' %}orange{% elif s == 'Demanding' %}blue{% elif s == 'Forced Open' %}teal{% elif s == 'Sensor Warning' %}amber{% elif s == 'Off' %}disabled{% else %}green{% endif %}"
+                badge_icon: "{% set s = states('sensor.hatouch_zone_saxon_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'cooling' %}mdi:snowflake{% elif s == 'Demanding' %}mdi:fire{% elif s == 'Sensor Warning' %}mdi:alert{% elif s == 'Off' %}mdi:power{% elif s == 'Forced Open' %}mdi:shield-check-outline{% else %}mdi:check{% endif %}"
+                badge_color: "{% set s = states('sensor.hatouch_zone_saxon_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'heating' %}orange{% elif s == 'Demanding' %}blue{% elif s == 'Sensor Warning' %}red{% elif s == 'Off' %}disabled{% elif s == 'Forced Open' %}teal{% else %}green{% endif %}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.hatouch_zone_saxon_enabled
+                card_mod:
+                  style: |
+                    ha-card { --ha-card-box-shadow: none; margin-bottom: -16px; }
+              - type: custom:mushroom-number-card
+                entity: input_number.hatouch_zone_saxon_target
+                display_mode: slider
+                card_mod:
+                  style: |
+                    ha-card { --ha-card-box-shadow: none; margin-bottom: -8px; }
+                    mushroom-state-item { display: none !important; }
+                    mushroom-number-value-control { --control-height: 6px; }
+
+          # --- Pixie ---
+          - type: custom:stack-in-card
+            card_mod:
+              style: |
+                ha-card {
+                  {% set s = states('sensor.hatouch_zone_pixie_status') %}
+                  {% set on = is_state('input_boolean.hatouch_zone_pixie_enabled', 'on') %}
+                  {% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}
+                  {% if not on %}opacity: 0.45; border-left: 3px solid var(--divider-color) !important;
+                  {% elif s == 'Demanding' and m == 'heating' %}border-left: 3px solid #FF9800 !important;
+                  {% elif s == 'Demanding' %}border-left: 3px solid #2196F3 !important;
+                  {% elif s == 'Sensor Warning' %}border-left: 3px solid #FF5722 !important;
+                  {% elif s == 'Forced Open' %}border-left: 3px solid #009688 !important;
+                  {% else %}border-left: 3px solid #4CAF50 !important;{% endif %}
+                }
+            cards:
+              - type: custom:mushroom-template-card
+                primary: Pixie
+                secondary: "{{ states('sensor.hatouch_zone_pixie_temperature') | default('--') }}°C → {{ states('input_number.hatouch_zone_pixie_target') }}°C"
+                icon: mdi:bed-outline
+                icon_color: "{% set s = states('sensor.hatouch_zone_pixie_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'heating' %}orange{% elif s == 'Demanding' %}blue{% elif s == 'Forced Open' %}teal{% elif s == 'Sensor Warning' %}amber{% elif s == 'Off' %}disabled{% else %}green{% endif %}"
+                badge_icon: "{% set s = states('sensor.hatouch_zone_pixie_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'cooling' %}mdi:snowflake{% elif s == 'Demanding' %}mdi:fire{% elif s == 'Sensor Warning' %}mdi:alert{% elif s == 'Off' %}mdi:power{% elif s == 'Forced Open' %}mdi:shield-check-outline{% else %}mdi:check{% endif %}"
+                badge_color: "{% set s = states('sensor.hatouch_zone_pixie_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'heating' %}orange{% elif s == 'Demanding' %}blue{% elif s == 'Sensor Warning' %}red{% elif s == 'Off' %}disabled{% elif s == 'Forced Open' %}teal{% else %}green{% endif %}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.hatouch_zone_pixie_enabled
+                card_mod:
+                  style: |
+                    ha-card { --ha-card-box-shadow: none; margin-bottom: -16px; }
+              - type: custom:mushroom-number-card
+                entity: input_number.hatouch_zone_pixie_target
+                display_mode: slider
+                card_mod:
+                  style: |
+                    ha-card { --ha-card-box-shadow: none; margin-bottom: -8px; }
+                    mushroom-state-item { display: none !important; }
+                    mushroom-number-value-control { --control-height: 6px; }
+
+          # --- Family ---
+          - type: custom:stack-in-card
+            card_mod:
+              style: |
+                ha-card {
+                  {% set s = states('sensor.hatouch_zone_family_status') %}
+                  {% set on = is_state('input_boolean.hatouch_zone_family_enabled', 'on') %}
+                  {% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}
+                  {% if not on %}opacity: 0.45; border-left: 3px solid var(--divider-color) !important;
+                  {% elif s == 'Demanding' and m == 'heating' %}border-left: 3px solid #FF9800 !important;
+                  {% elif s == 'Demanding' %}border-left: 3px solid #2196F3 !important;
+                  {% elif s == 'Sensor Warning' %}border-left: 3px solid #FF5722 !important;
+                  {% elif s == 'Forced Open' %}border-left: 3px solid #009688 !important;
+                  {% else %}border-left: 3px solid #4CAF50 !important;{% endif %}
+                }
+            cards:
+              - type: custom:mushroom-template-card
+                primary: Family
+                secondary: "{{ states('sensor.hatouch_zone_family_temperature') | default('--') }}°C → {{ states('input_number.hatouch_zone_family_target') }}°C"
+                icon: mdi:sofa-outline
+                icon_color: "{% set s = states('sensor.hatouch_zone_family_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'heating' %}orange{% elif s == 'Demanding' %}blue{% elif s == 'Forced Open' %}teal{% elif s == 'Sensor Warning' %}amber{% elif s == 'Off' %}disabled{% else %}green{% endif %}"
+                badge_icon: "{% set s = states('sensor.hatouch_zone_family_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'cooling' %}mdi:snowflake{% elif s == 'Demanding' %}mdi:fire{% elif s == 'Sensor Warning' %}mdi:alert{% elif s == 'Off' %}mdi:power{% elif s == 'Forced Open' %}mdi:shield-check-outline{% else %}mdi:check{% endif %}"
+                badge_color: "{% set s = states('sensor.hatouch_zone_family_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'heating' %}orange{% elif s == 'Demanding' %}blue{% elif s == 'Sensor Warning' %}red{% elif s == 'Off' %}disabled{% elif s == 'Forced Open' %}teal{% else %}green{% endif %}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.hatouch_zone_family_enabled
+                card_mod:
+                  style: |
+                    ha-card { --ha-card-box-shadow: none; margin-bottom: -16px; }
+              - type: custom:mushroom-number-card
+                entity: input_number.hatouch_zone_family_target
+                display_mode: slider
+                card_mod:
+                  style: |
+                    ha-card { --ha-card-box-shadow: none; margin-bottom: -8px; }
+                    mushroom-state-item { display: none !important; }
+                    mushroom-number-value-control { --control-height: 6px; }
+
+          # --- Living ---
+          - type: custom:stack-in-card
+            card_mod:
+              style: |
+                ha-card {
+                  {% set s = states('sensor.hatouch_zone_living_status') %}
+                  {% set on = is_state('input_boolean.hatouch_zone_living_enabled', 'on') %}
+                  {% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}
+                  {% if not on %}opacity: 0.45; border-left: 3px solid var(--divider-color) !important;
+                  {% elif s == 'Demanding' and m == 'heating' %}border-left: 3px solid #FF9800 !important;
+                  {% elif s == 'Demanding' %}border-left: 3px solid #2196F3 !important;
+                  {% elif s == 'Sensor Warning' %}border-left: 3px solid #FF5722 !important;
+                  {% elif s == 'Forced Open' %}border-left: 3px solid #009688 !important;
+                  {% else %}border-left: 3px solid #4CAF50 !important;{% endif %}
+                }
+            cards:
+              - type: custom:mushroom-template-card
+                primary: Living
+                secondary: "{{ states('sensor.hatouch_zone_living_temperature') | default('--') }}°C → {{ states('input_number.hatouch_zone_living_target') }}°C"
+                icon: mdi:sofa-single-outline
+                icon_color: "{% set s = states('sensor.hatouch_zone_living_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'heating' %}orange{% elif s == 'Demanding' %}blue{% elif s == 'Forced Open' %}teal{% elif s == 'Sensor Warning' %}amber{% elif s == 'Off' %}disabled{% else %}green{% endif %}"
+                badge_icon: "{% set s = states('sensor.hatouch_zone_living_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'cooling' %}mdi:snowflake{% elif s == 'Demanding' %}mdi:fire{% elif s == 'Sensor Warning' %}mdi:alert{% elif s == 'Off' %}mdi:power{% elif s == 'Forced Open' %}mdi:shield-check-outline{% else %}mdi:check{% endif %}"
+                badge_color: "{% set s = states('sensor.hatouch_zone_living_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'heating' %}orange{% elif s == 'Demanding' %}blue{% elif s == 'Sensor Warning' %}red{% elif s == 'Off' %}disabled{% elif s == 'Forced Open' %}teal{% else %}green{% endif %}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.hatouch_zone_living_enabled
+                card_mod:
+                  style: |
+                    ha-card { --ha-card-box-shadow: none; margin-bottom: -16px; }
+              - type: custom:mushroom-number-card
+                entity: input_number.hatouch_zone_living_target
+                display_mode: slider
+                card_mod:
+                  style: |
+                    ha-card { --ha-card-box-shadow: none; margin-bottom: -8px; }
+                    mushroom-state-item { display: none !important; }
+                    mushroom-number-value-control { --control-height: 6px; }
+
+          # --- Study ---
+          - type: custom:stack-in-card
+            card_mod:
+              style: |
+                ha-card {
+                  {% set s = states('sensor.hatouch_zone_study_status') %}
+                  {% set on = is_state('input_boolean.hatouch_zone_study_enabled', 'on') %}
+                  {% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}
+                  {% if not on %}opacity: 0.45; border-left: 3px solid var(--divider-color) !important;
+                  {% elif s == 'Demanding' and m == 'heating' %}border-left: 3px solid #FF9800 !important;
+                  {% elif s == 'Demanding' %}border-left: 3px solid #2196F3 !important;
+                  {% elif s == 'Sensor Warning' %}border-left: 3px solid #FF5722 !important;
+                  {% elif s == 'Forced Open' %}border-left: 3px solid #009688 !important;
+                  {% else %}border-left: 3px solid #4CAF50 !important;{% endif %}
+                }
+            cards:
+              - type: custom:mushroom-template-card
+                primary: Study
+                secondary: "{{ states('sensor.hatouch_zone_study_temperature') | default('--') }}°C → {{ states('input_number.hatouch_zone_study_target') }}°C"
+                icon: mdi:desk
+                icon_color: "{% set s = states('sensor.hatouch_zone_study_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'heating' %}orange{% elif s == 'Demanding' %}blue{% elif s == 'Forced Open' %}teal{% elif s == 'Sensor Warning' %}amber{% elif s == 'Off' %}disabled{% else %}green{% endif %}"
+                badge_icon: "{% set s = states('sensor.hatouch_zone_study_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'cooling' %}mdi:snowflake{% elif s == 'Demanding' %}mdi:fire{% elif s == 'Sensor Warning' %}mdi:alert{% elif s == 'Off' %}mdi:power{% elif s == 'Forced Open' %}mdi:shield-check-outline{% else %}mdi:check{% endif %}"
+                badge_color: "{% set s = states('sensor.hatouch_zone_study_status') %}{% set m = state_attr('sensor.hatouch_system_status', 'effective_mode') %}{% if s == 'Demanding' and m == 'heating' %}orange{% elif s == 'Demanding' %}blue{% elif s == 'Sensor Warning' %}red{% elif s == 'Off' %}disabled{% elif s == 'Forced Open' %}teal{% else %}green{% endif %}"
+                tap_action:
+                  action: perform-action
+                  perform_action: input_boolean.toggle
+                  target:
+                    entity_id: input_boolean.hatouch_zone_study_enabled
+                card_mod:
+                  style: |
+                    ha-card { --ha-card-box-shadow: none; margin-bottom: -16px; }
+              - type: custom:mushroom-number-card
+                entity: input_number.hatouch_zone_study_target
+                display_mode: slider
+                card_mod:
+                  style: |
+                    ha-card { --ha-card-box-shadow: none; margin-bottom: -8px; }
+                    mushroom-state-item { display: none !important; }
+                    mushroom-number-value-control { --control-height: 6px; }
+
+          # ── Zone hint ──
+          - type: markdown
+            content: >-
+              *Tap zone name to enable/disable. Slider shows live target value. Border colour = status.*
+            card_mod:
+              style: |
+                ha-card {
+                  --ha-card-box-shadow: none;
+                  padding: 0 8px;
+                  font-size: 12px;
+                  color: var(--secondary-text-color);
+                }
+
+  # ====================================================================
+  # VIEW 2 — Sensors & Settings
+  # ====================================================================
+  - title: Sensors & settings
+    path: sensors
+    icon: mdi:cog-outline
+    type: sections
+    sections:
+
+      # ====================================================================
+      # Sensor Health
+      # ====================================================================
+      - title: Sensor Health
+        type: grid
+        cards:
+          - type: custom:mushroom-template-card
+            primary: Family Average
+            secondary: "{% set t = states('sensor.hatouch_zone_family_temperature') %}{% set c = state_attr('sensor.hatouch_zone_family_temperature', 'sensor_count') | int(0) %}{% if t in ['unavailable', 'unknown'] %}Unavailable ({{ c }}/3){% else %}{{ t }}°C — {{ c }}/3 sensors{% endif %}"
+            icon: mdi:thermometer-lines
+            icon_color: "{% set c = state_attr('sensor.hatouch_zone_family_temperature', 'sensor_count') | int(0) %}{% if c >= 3 %}green{% elif c >= 2 %}amber{% else %}red{% endif %}"
+            tap_action:
+              action: more-info
+              entity: sensor.hatouch_zone_family_temperature
+
+          # ── Family Average graph (3 sensors + average overlay) ──
+          - type: custom:mini-graph-card
+            name: Family Zone Sensors
+            hours_to_show: 24
+            points_per_hour: 4
+            line_width: 2
+            smoothing: true
+            show:
+              labels: true
+              extrema: false
+              legend: true
+            entities:
+              - entity: sensor.hatouch_zone_family_temperature
+                name: Average
+                color: '#9C27B0'
+                show_line: true
+                show_points: false
+              - entity: sensor.living_room_temperature
+                name: BAF Haiku
+                color: 'rgba(33, 150, 243, 0.4)'
+                show_line: true
+                show_points: false
+              - entity: sensor.kitchen_temp_temperature
+                name: Kitchen
+                color: 'rgba(76, 175, 80, 0.4)'
+                show_line: true
+                show_points: false
+              - entity: sensor.faikinair_inside_temperature
+                name: Daikin
+                color: 'rgba(255, 152, 0, 0.4)'
+                show_line: true
+                show_points: false
+            card_mod:
+              style: |
+                ha-card {
+                  --ha-card-box-shadow: none;
+                }
+                .graph .line--0 { stroke-width: 3px !important; }
+
+          - type: custom:mushroom-template-card
+            primary: "↳ BAF Haiku"
+            secondary: "{% set t = states('sensor.living_room_temperature') %}{% if t in ['unavailable', 'unknown'] %}Offline{% else %}{{ t }}°C{% endif %}"
+            icon: mdi:thermometer
+            icon_color: "{% if states('sensor.living_room_temperature') in ['unavailable', 'unknown'] %}red{% else %}green{% endif %}"
+            tap_action:
+              action: more-info
+              entity: sensor.living_room_temperature
+
+          - type: custom:mushroom-template-card
+            primary: "↳ Kitchen Zigbee"
+            secondary: "{% set t = states('sensor.kitchen_temp_temperature') %}{% if t in ['unavailable', 'unknown'] %}Offline{% else %}{{ t }}°C{% endif %}"
+            icon: mdi:thermometer
+            icon_color: "{% if states('sensor.kitchen_temp_temperature') in ['unavailable', 'unknown'] %}red{% else %}green{% endif %}"
+            tap_action:
+              action: more-info
+              entity: sensor.kitchen_temp_temperature
+
+          - type: custom:mushroom-template-card
+            primary: "↳ Daikin Indoor"
+            secondary: "{% set t = states('sensor.faikinair_inside_temperature') %}{% if t in ['unavailable', 'unknown'] %}Offline{% else %}{{ t }}°C{% endif %}"
+            icon: mdi:thermometer
+            icon_color: "{% if states('sensor.faikinair_inside_temperature') in ['unavailable', 'unknown'] %}red{% else %}green{% endif %}"
+            tap_action:
+              action: more-info
+              entity: sensor.faikinair_inside_temperature
+
+          - type: custom:mushroom-template-card
+            primary: Master Bedroom
+            secondary: "{% set t = states('sensor.master_temp_temperature') %}{% if t in ['unavailable', 'unknown'] %}Offline{% else %}{{ t }}°C{% endif %}"
+            icon: mdi:thermometer
+            icon_color: "{% if states('sensor.master_temp_temperature') in ['unavailable', 'unknown'] %}red{% else %}green{% endif %}"
+            tap_action:
+              action: more-info
+              entity: sensor.master_temp_temperature
+
+          - type: custom:mushroom-template-card
+            primary: Lottie
+            secondary: "{% set t = states('sensor.lottie_temp_temperature') %}{% if t in ['unavailable', 'unknown'] %}Offline{% else %}{{ t }}°C{% endif %}"
+            icon: mdi:thermometer
+            icon_color: "{% if states('sensor.lottie_temp_temperature') in ['unavailable', 'unknown'] %}red{% else %}green{% endif %}"
+            tap_action:
+              action: more-info
+              entity: sensor.lottie_temp_temperature
+
+          - type: custom:mushroom-template-card
+            primary: Study
+            secondary: "{% set t = states('sensor.study_temp_temperature') %}{% if t in ['unavailable', 'unknown'] %}Offline{% else %}{{ t }}°C{% endif %}"
+            icon: mdi:thermometer
+            icon_color: "{% if states('sensor.study_temp_temperature') in ['unavailable', 'unknown'] %}red{% else %}green{% endif %}"
+            tap_action:
+              action: more-info
+              entity: sensor.study_temp_temperature
+
+          - type: custom:mushroom-template-card
+            primary: Saxon
+            secondary: "{% set t = states('sensor.saxon_temp_temperature') %}{% if t in ['unavailable', 'unknown'] %}Offline{% else %}{{ t }}°C{% endif %}"
+            icon: mdi:thermometer
+            icon_color: "{% if states('sensor.saxon_temp_temperature') in ['unavailable', 'unknown'] %}red{% else %}green{% endif %}"
+            tap_action:
+              action: more-info
+              entity: sensor.saxon_temp_temperature
+
+          - type: custom:mushroom-template-card
+            primary: Pixie
+            secondary: "{% set t = states('sensor.pixie_temp_temperature') %}{% if t in ['unavailable', 'unknown'] %}Offline{% else %}{{ t }}°C{% endif %}"
+            icon: mdi:thermometer
+            icon_color: "{% if states('sensor.pixie_temp_temperature') in ['unavailable', 'unknown'] %}red{% else %}green{% endif %}"
+            tap_action:
+              action: more-info
+              entity: sensor.pixie_temp_temperature
+
+      # ====================================================================
+      # Settings
+      # ====================================================================
+      - title: Settings
+        type: grid
+        cards:
+          - type: custom:mushroom-template-card
+            primary: Admin Panel
+            secondary: Zone config, sensors, system settings
+            icon: mdi:cog-outline
+            icon_color: blue
+            tap_action:
+              action: url
+              url_path: "http://192.168.1.9:5050/local/hatouch_admin.html"
+
+          - type: custom:mushroom-entity-card
+            entity: input_boolean.hatouch_verbose_logging
+            name: Verbose Logging
+            icon: mdi:text-box-search-outline
+            tap_action:
+              action: toggle
+
+          - type: custom:mushroom-template-card
+            primary: Last Controller Change
+            secondary: "{% set s = states('sensor.hatouch_last_external_change') %}{% if s in ['unavailable', 'unknown'] %}None{% else %}{{ s }}{% endif %}"
+            icon: mdi:remote
+            icon_color: "{% if states('sensor.hatouch_last_external_change') not in ['unavailable', 'unknown'] %}amber{% else %}grey{% endif %}"
+
+          - type: custom:mushroom-entity-card
+            entity: input_boolean.hatouch_bigass_link_to_system
+            name: BAF Linked
+            icon: mdi:link-variant
+            tap_action:
+              action: toggle

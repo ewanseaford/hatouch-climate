@@ -1,0 +1,323 @@
+# ==========================================================================
+# HATouch v7.1 — HA Package (auto-generated from zone_config.json)
+# DO NOT EDIT MANUALLY — regenerate from admin panel after zone/scene changes
+# v7.1 adds: solar boost helpers, solar boost mode display template
+# ==========================================================================
+
+hatouch:
+
+  # --- Input Select ---
+  input_select:
+    hatouch_master_mode:
+      name: "HATouch Master Mode"
+      icon: mdi:hvac
+      options:
+        - "off"
+        - "cooling"
+        - "heating"
+        - "auto"
+        - "dry"
+        - "fan_only"
+      initial: "off"
+
+  # --- Input Booleans ---
+  input_boolean:
+    hatouch_zone_master_enabled:
+      name: "Master Bedroom Zone"
+      icon: mdi:bed-king-outline
+
+    hatouch_zone_lottie_enabled:
+      name: "Lottie Zone"
+      icon: mdi:bed-outline
+
+    hatouch_zone_study_enabled:
+      name: "Study Zone"
+      icon: mdi:desk
+
+    hatouch_zone_saxon_enabled:
+      name: "Saxon Zone"
+      icon: mdi:bed-outline
+
+    hatouch_zone_pixie_enabled:
+      name: "Pixie Zone"
+      icon: mdi:bed-outline
+
+    hatouch_zone_family_enabled:
+      name: "Family Zone"
+      icon: mdi:sofa-outline
+
+    hatouch_zone_living_enabled:
+      name: "Living Zone"
+      icon: mdi:television-classic
+
+    hatouch_bigass_link_to_system:
+      name: "Link BAF to System"
+      icon: mdi:fan-auto
+
+    hatouch_verbose_logging:
+      name: "HATouch Verbose Logging"
+      icon: mdi:text-box-search-outline
+
+    # Solar Boost — feature enable/disable toggle
+    hatouch_solar_boost_enabled:
+      name: "Solar Boost Enabled"
+      icon: mdi:solar-power
+
+  # --- Input Numbers ---
+  input_number:
+    hatouch_zone_master_target:
+      name: "Master Bedroom Target Temp"
+      icon: mdi:thermometer
+      min: 16
+      max: 32
+      step: 0.5
+      unit_of_measurement: "°C"
+      mode: slider
+
+    hatouch_zone_lottie_target:
+      name: "Lottie Target Temp"
+      icon: mdi:thermometer
+      min: 16
+      max: 32
+      step: 0.5
+      unit_of_measurement: "°C"
+      mode: slider
+
+    hatouch_zone_study_target:
+      name: "Study Target Temp"
+      icon: mdi:thermometer
+      min: 16
+      max: 32
+      step: 0.5
+      unit_of_measurement: "°C"
+      mode: slider
+
+    hatouch_zone_saxon_target:
+      name: "Saxon Target Temp"
+      icon: mdi:thermometer
+      min: 16
+      max: 32
+      step: 0.5
+      unit_of_measurement: "°C"
+      mode: slider
+
+    hatouch_zone_pixie_target:
+      name: "Pixie Target Temp"
+      icon: mdi:thermometer
+      min: 16
+      max: 32
+      step: 0.5
+      unit_of_measurement: "°C"
+      mode: slider
+
+    hatouch_zone_family_target:
+      name: "Family Target Temp"
+      icon: mdi:thermometer
+      min: 16
+      max: 32
+      step: 0.5
+      unit_of_measurement: "°C"
+      mode: slider
+
+    hatouch_zone_living_target:
+      name: "Living Target Temp"
+      icon: mdi:thermometer
+      min: 16
+      max: 32
+      step: 0.5
+      unit_of_measurement: "°C"
+      mode: slider
+
+  # --- Template Sensors ---
+  template:
+    - sensor:
+        - name: "HATouch Mode Display"
+          unique_id: hatouch_mode_display
+          icon: mdi:hvac
+          state: >
+            {% set status = states('sensor.hatouch_system_status') %}
+            {% set mode = states('input_select.hatouch_master_mode') %}
+            {% set auto_resolved = state_attr('sensor.hatouch_system_status', 'auto_resolved') %}
+            {% if status == 'solar_boost' %}
+              Solar Boost
+            {% elif mode == 'auto' and auto_resolved %}
+              Auto ({{ auto_resolved | title }})
+            {% else %}
+              {{ mode | title }}
+            {% endif %}
+
+        - name: "HATouch Dashboard Summary"
+          unique_id: hatouch_dashboard_summary
+          icon: mdi:view-dashboard
+          state: >
+            {% set status = states('sensor.hatouch_system_status') %}
+            {% set demand = states('sensor.hatouch_system_demand') %}
+            {% set zones = states('sensor.hatouch_open_zones') %}
+            {% set boost_sp = states('sensor.hatouch_solar_boost_setpoint') %}
+            {% if status == 'faulted' %}FAULT
+            {% elif status == 'solar_boost' %}Solar Boost — {{ boost_sp }}°C — {{ zones }} zone(s)
+            {% elif status == 'off' %}System Off
+            {% elif demand == 'on' %}Running — {{ zones }} zone(s) open
+            {% else %}Idle{% endif %}
+
+        # Solar Boost state display sensor
+        - name: "HATouch Solar Boost Display"
+          unique_id: hatouch_solar_boost_display
+          icon: mdi:solar-power
+          state: >
+            {% set s = states('sensor.hatouch_solar_boost_state') %}
+            {% if s == 'monitoring' %}Monitoring
+            {% elif s == 'holding' %}Holding
+            {% elif s == 'starting' %}Starting
+            {% elif s == 'shutdown' %}Shutdown
+            {% else %}Inactive{% endif %}
+
+  # --- Scenes (FR16) ---
+  scene:
+    - id: hatouch_scene_day
+      name: "HATouch Day"
+      icon: mdi:weather-sunny
+      entities:
+        input_select.hatouch_master_mode:
+          state: "auto"
+        input_boolean.hatouch_zone_master_enabled:
+          state: "on"
+        input_boolean.hatouch_zone_lottie_enabled:
+          state: "on"
+        input_boolean.hatouch_zone_study_enabled:
+          state: "on"
+        input_boolean.hatouch_zone_saxon_enabled:
+          state: "on"
+        input_boolean.hatouch_zone_pixie_enabled:
+          state: "on"
+        input_boolean.hatouch_zone_family_enabled:
+          state: "on"
+        input_boolean.hatouch_zone_living_enabled:
+          state: "on"
+        input_boolean.hatouch_bigass_link_to_system:
+          state: "on"
+        input_number.hatouch_zone_master_target:
+          state: "23.0"
+        input_number.hatouch_zone_lottie_target:
+          state: "23.0"
+        input_number.hatouch_zone_study_target:
+          state: "23.0"
+        input_number.hatouch_zone_saxon_target:
+          state: "23.0"
+        input_number.hatouch_zone_pixie_target:
+          state: "23.0"
+        input_number.hatouch_zone_family_target:
+          state: "23.0"
+        input_number.hatouch_zone_living_target:
+          state: "23.0"
+
+    - id: hatouch_scene_night
+      name: "HATouch Night"
+      icon: mdi:weather-night
+      entities:
+        input_select.hatouch_master_mode:
+          state: "auto"
+        input_boolean.hatouch_zone_master_enabled:
+          state: "on"
+        input_boolean.hatouch_zone_lottie_enabled:
+          state: "on"
+        input_boolean.hatouch_zone_study_enabled:
+          state: "off"
+        input_boolean.hatouch_zone_saxon_enabled:
+          state: "on"
+        input_boolean.hatouch_zone_pixie_enabled:
+          state: "on"
+        input_boolean.hatouch_zone_family_enabled:
+          state: "off"
+        input_boolean.hatouch_zone_living_enabled:
+          state: "off"
+        input_boolean.hatouch_bigass_link_to_system:
+          state: "off"
+        input_number.hatouch_zone_master_target:
+          state: "21.0"
+        input_number.hatouch_zone_lottie_target:
+          state: "21.0"
+        input_number.hatouch_zone_saxon_target:
+          state: "21.0"
+        input_number.hatouch_zone_pixie_target:
+          state: "21.0"
+
+    - id: hatouch_scene_work
+      name: "HATouch Work"
+      icon: mdi:Briefcase
+      entities:
+        input_select.hatouch_master_mode:
+          state: "auto"
+        input_boolean.hatouch_zone_master_enabled:
+          state: "off"
+        input_boolean.hatouch_zone_lottie_enabled:
+          state: "off"
+        input_boolean.hatouch_zone_study_enabled:
+          state: "on"
+        input_boolean.hatouch_zone_saxon_enabled:
+          state: "off"
+        input_boolean.hatouch_zone_pixie_enabled:
+          state: "off"
+        input_boolean.hatouch_zone_family_enabled:
+          state: "off"
+        input_boolean.hatouch_zone_living_enabled:
+          state: "off"
+        input_boolean.hatouch_bigass_link_to_system:
+          state: "off"
+        input_number.hatouch_zone_study_target:
+          state: "24"
+
+    - id: hatouch_scene_off
+      name: "HATouch Off"
+      icon: mdi:power-off
+      entities:
+        input_select.hatouch_master_mode:
+          state: "off"
+        input_boolean.hatouch_zone_master_enabled:
+          state: "off"
+        input_boolean.hatouch_zone_lottie_enabled:
+          state: "off"
+        input_boolean.hatouch_zone_study_enabled:
+          state: "off"
+        input_boolean.hatouch_zone_saxon_enabled:
+          state: "off"
+        input_boolean.hatouch_zone_pixie_enabled:
+          state: "off"
+        input_boolean.hatouch_zone_family_enabled:
+          state: "off"
+        input_boolean.hatouch_zone_living_enabled:
+          state: "off"
+
+  # --- Scheduling Automations (FR17) ---
+  automation:
+    - id: hatouch_schedule_day
+      alias: "HATouch Schedule — Day"
+      trigger:
+        - platform: time
+          at: "06:30:00"
+      condition:
+        - condition: not
+          conditions:
+            - condition: state
+              entity_id: input_select.hatouch_master_mode
+              state: "off"
+      action:
+        - action: scene.turn_on
+          target:
+            entity_id: scene.hatouch_scene_day
+
+    - id: hatouch_schedule_night
+      alias: "HATouch Schedule — Night"
+      trigger:
+        - platform: time
+          at: "21:30:00"
+      condition:
+        - condition: not
+          conditions:
+            - condition: state
+              entity_id: input_select.hatouch_master_mode
+              state: "off"
+      action:
+        - action: scene.turn_on
+          target:
+            entity_id: scene.hatouch_scene_night

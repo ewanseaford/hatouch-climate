@@ -1,0 +1,139 @@
+{
+  "_meta": {
+    "version": "7.1",
+    "description": "HATouch zone configuration \u2014 managed via AppDaemon admin panel. v7.1 adds solar_boost config block and per-zone window_sensor."
+  },
+  "global": {
+    "hysteresis": 1.5,
+    "min_open_volume_m3": 160,
+    "transition_delay_s": 10,
+    "satisfaction_lockout_s": 240,
+    "min_on_time_s": 300,
+    "min_off_time_s": 300,
+    "cooling_offset": -0.5,
+    "heating_offset": 0.5,
+    "baf_offset_cool": 0.5,
+    "baf_offset_heat": -0.5,
+    "baf_link_default": true,
+    "echo_grace_s": 5,
+    "admin_auth_required": false
+  },
+  "system_entities": {
+    "system_climate": "climate.faikinair",
+    "system_power_switch": "switch.faikinair_power",
+    "daikin_controller": "climate.daikinap69299",
+    "baf_fan": "fan.living_room",
+    "baf_auto_comfort": "climate.living_room_auto_comfort",
+    "baf_occupancy": "binary_sensor.living_room_occupancy"
+  },
+  "solar_boost": {
+    "_comment": "Sensors use local MQTT stream (3s updates). Battery sign convention: positive = discharging.",
+    "production_sensor": "sensor.envoy_mqtt_production_kw",
+    "net_consumption_sensor": "sensor.envoy_mqtt_consumption_kw",
+    "battery_soc_sensor": "sensor.envoy_122324113742_total_battery_percentage",
+    "battery_power_sensor": "sensor.envoy_mqtt_battery_kw",
+    "battery_soc_threshold": 90.0,
+    "production_threshold_kw": 2.5,
+    "net_consumption_threshold_w": 250.0,
+    "battery_discharging_threshold_kw": 1.0,
+    "max_temp_delta": 6.0,
+    "time_window_start": 9.0,
+    "time_window_end": 15.5,
+    "step_size": 0.5,
+    "check_interval_s": 60,
+    "rolling_window_s": 300,
+    "overrun_shutdown_count": 3,
+    "lockout_s": 1000,
+    "backoff_s": 1000,
+    "backoff_trigger_count": 3,
+    "backoff_window_s": 1800
+  },
+  "zones": {
+    "master": {
+      "display_name": "Master Bedroom",
+      "icon": "mdi:bed-king-outline",
+      "damper": "switch.daikinap69299_master_2",
+      "sensors": [
+        "sensor.master_temp_temperature"
+      ],
+      "fallback_sensor": "sensor.faikinair_inside_temperature",
+      "min_reliable_sensors": 1,
+      "volume_m3": 60,
+      "window_sensors": []
+    },
+    "lottie": {
+      "display_name": "Lottie",
+      "icon": "mdi:bed-outline",
+      "damper": "switch.daikinap69299_lottie",
+      "sensors": [
+        "sensor.lottie_temp_temperature"
+      ],
+      "fallback_sensor": "sensor.faikinair_inside_temperature",
+      "min_reliable_sensors": 1,
+      "volume_m3": 60,
+      "window_sensors": []
+    },
+    "study": {
+      "display_name": "Study",
+      "icon": "mdi:desk",
+      "damper": "switch.daikinap69299_master",
+      "sensors": [
+        "sensor.study_temp_temperature"
+      ],
+      "fallback_sensor": "sensor.faikinair_inside_temperature",
+      "min_reliable_sensors": 1,
+      "volume_m3": 60,
+      "window_sensors": []
+    },
+    "saxon": {
+      "display_name": "Saxon",
+      "icon": "mdi:bed-outline",
+      "damper": "switch.daikinap69299_saxon",
+      "sensors": [
+        "sensor.saxon_temp_temperature"
+      ],
+      "fallback_sensor": "sensor.faikinair_inside_temperature",
+      "min_reliable_sensors": 1,
+      "volume_m3": 60,
+      "window_sensors": []
+    },
+    "pixie": {
+      "display_name": "Pixie",
+      "icon": "mdi:bed-outline",
+      "damper": "switch.daikinap69299_pixie",
+      "sensors": [
+        "sensor.pixie_temp_temperature"
+      ],
+      "fallback_sensor": "sensor.faikinair_inside_temperature",
+      "min_reliable_sensors": 1,
+      "volume_m3": 43,
+      "window_sensors": []
+    },
+    "family": {
+      "display_name": "Family",
+      "icon": "mdi:sofa-outline",
+      "damper": "switch.daikinap69299_family",
+      "sensors": [
+        "sensor.living_room_temperature",
+        "sensor.kitchen_temp_temperature",
+        "sensor.faikinair_inside_temperature"
+      ],
+      "fallback_sensor": "sensor.faikinair_inside_temperature",
+      "min_reliable_sensors": 1,
+      "volume_m3": 198,
+      "window_sensors": []
+    },
+    "living": {
+      "display_name": "Living",
+      "icon": "mdi:television-classic",
+      "damper": "switch.daikinap69299_study",
+      "sensors": [
+        "sensor.faikinair_inside_temperature"
+      ],
+      "fallback_sensor": "sensor.faikinair_inside_temperature",
+      "min_reliable_sensors": 1,
+      "volume_m3": 60,
+      "window_sensors": []
+    }
+  }
+}
