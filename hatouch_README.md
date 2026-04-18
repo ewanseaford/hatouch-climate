@@ -6,7 +6,6 @@ A hands-on Home Assistant automation project implementing AirTouch 5-style ducte
 
 ## Working With Claude
 
-**Before each session:**
 ## Before Each Session
 
 **Claude's job:**
@@ -20,6 +19,17 @@ A hands-on Home Assistant automation project implementing AirTouch 5-style ducte
 2. Turn system on/off as needed
 3. Test proposals on the Pi
 4. Provide feedback
+
+## Claude's Data Sources
+
+**Before session starts, Claude checks:**
+- **GitHub:** https://github.com/ewanseaford/hatouch-climate (linked to Project Knowledge)
+- **Home Assistant:** MCP connection to 192.168.1.9:8123
+  - Live entity states (zones, temps, demands, setpoints)
+  - System logs and diagnostics
+  - AppDaemon status
+
+
 
 ---
 
@@ -228,6 +238,12 @@ Logs appear at `http://192.168.1.9:5050` and `/config/appdaemon/logs/`
    - What works / what's broken
    - Next steps & parked options
    - Any code review notes
+
+---
+
+## Claude Session & Deployment Guardrails
+Detailed session workflow, source-of-truth rules, and strict deployment steps are defined in `CLAUDE.md` (also committed to this repo).  
+Always follow the guardrails in `CLAUDE.md` when working with Claude.
 
 ---
 
