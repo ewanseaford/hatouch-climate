@@ -70,6 +70,14 @@ hatouch/
 ├── DEPLOY.md                   # Deployment instructions
 └── README.md                   # This file
 ```
+Source code BLOB url's
+
+https://github.com/ewanseaford/hatouch-climate/blob/main/hatouch/hatouch_config.py https://github.com/ewanseaford/hatouch-climate/blob/main/hatouch/hatouch_admin.py https://github.com/ewanseaford/hatouch-climate/blob/main/hatouch/DEPLOY.md 
+https://github.com/ewanseaford/hatouch-climate/blob/main/hatouch/apps.yaml 
+https://github.com/ewanseaford/hatouch-climate/blob/main/hatouch/hatouch_admin.py https://github.com/ewanseaford/hatouch-climate/blob/main/hatouch/hatouch_coordinator.py https://github.com/ewanseaford/hatouch-climate/blob/main/hatouch/hatouch_solar_boost.py https://github.com/ewanseaford/hatouch-climate/blob/main/hatouch/zone_config.json
+https://github.com/ewanseaford/hatouch-climate/blob/main/hatouch_dashboard.yaml
+https://github.com/ewanseaford/hatouch-climate/blob/main/hatouch_admin.html
+https://github.com/ewanseaford/hatouch-climate/blob/main/HATouch.yaml
 
 ---
 
