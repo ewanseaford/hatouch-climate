@@ -1,0 +1,1 @@
+HATouch turns a standard Daikin ducted system into a smart, zone-aware, solar-optimized climate controller that feels like a high-end AirTouch 5 — but built exactly the way you want it in Home Assistant.
