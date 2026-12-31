@@ -1,7 +1,11 @@
 """
-HATouch Central Coordinator — v7.1
+HATouch Central Coordinator — v7.2
 =====================================
-Functional Design Reference: HATouch v7.1 + Solar Boost v1.0
+Functional Design Reference: HATouch v7.1 + Solar Boost v1.2
+
+v7.2 changes: wall setpoint read-back removed (echo loop); setpoint floor
+16 °C; make-before-break closes implemented (FR11b); latched hysteresis (FR6)
+using the admin page band; min on/off timers seeded at startup (FR12).
 
 Section 8: Central coordinator — single AppDaemon app is the sole
 orchestrator. No individual automations may directly actuate dampers
@@ -29,13 +33,14 @@ from hatouch_config import (
     AUTO_RESOLVED_COOLING, AUTO_RESOLVED_HEATING,
     SOLAR_BOOST_MONITORING, SOLAR_BOOST_HOLDING, SOLAR_BOOST_STARTING,
 )
+from hatouch_logging import VerboseLogger
 
 
 class HATouchCoordinator(hass.Hass):
     """Section 8: Central coordinator for HATouch climate control."""
 
     def initialize(self):
-        self.log("HATouch Coordinator v7.1 — initialising")
+        self.log("HATouch Coordinator v7.2 — initialising")
 
         # --- Load configuration from JSON (FR21) ---
         self.cfg = HATouchConfig()
@@ -47,15 +52,13 @@ class HATouchCoordinator(hass.Hass):
         self._last_off: Optional[datetime.datetime] = None
         # FR2: Auto mode latch
         self._auto_resolved: Optional[str] = None
-        # FR6: Satisfaction lockout
-        self._satisfied_at: dict[str, Optional[datetime.datetime]] = {
-            z: None for z in self.cfg.zone_keys()
-        }
+        # FR6: Latched demand per zone — held between the two band edges
+        self._demand_state: dict[str, bool] = {z: False for z in self.cfg.zone_keys()}
+        self._latch_mode: Optional[str] = None
         # FR13: Fault flag
         self._faulted: bool = False
         # FR20: BRC24Z4B9 echo tracking
         self._our_damper_ts: dict[str, datetime.datetime] = {}
-        self._our_setpoint_ts: Optional[datetime.datetime] = None
         # FR11b: Make-before-break pending closes
         self._pending_closes: dict[str, dict] = {}
         # FR13a: Track zones currently using fallback sensor
@@ -65,6 +68,14 @@ class HATouchCoordinator(hass.Hass):
         # Verbose logging
         self._verbose: bool = False
         self._update_verbose()
+        # Structured verbose logger (daily file + main log dual-write)
+        self.vlog = VerboseLogger(self, app_name="COORD")
+        # BAF reachability tracking — silences log spam when BAF is powered off
+        self._baf_reachable: Optional[bool] = None
+        # Heartbeat snapshot tracking
+        self._last_heartbeat: Optional[datetime.datetime] = None
+        # FR12: seed min on/off timers from the climate entity's last change
+        self._seed_power_timers()
 
         # --- Periodic heartbeat (30s) ---
         self.run_every(self._tick, "now", 30)
@@ -81,16 +92,38 @@ class HATouchCoordinator(hass.Hass):
         self.listen_state(self._on_baf, self.cfg.baf_auto_comfort)
         self.listen_state(self._on_baf, self.cfg.BAF_LINK_TOGGLE)
         self.listen_state(self._on_sys, self.cfg.system_climate)
-        self.listen_state(
-            self._on_ctrl_setpoint, self.cfg.daikin_controller, attribute="temperature"
-        )
         self.listen_state(self._on_verbose, self.cfg.VERBOSE_TOGGLE)
 
         # Solar boost state change — re-run orchestration when boost exits
         self.listen_state(self._on_solar_boost_state, HATouchConfig.SOLAR_BOOST_STATE)
 
         self.run_in(self._tick, 5)
-        self.log("HATouch Coordinator v7.1 — init complete")
+        self.log("HATouch Coordinator v7.2 — init complete")
+
+    def _seed_power_timers(self):
+        """FR12: Seed the min on/off timers from the climate entity's last change.
+        Stops a restart from bypassing protection for a unit already running,
+        or one that stopped moments before the restart."""
+        attrs = self.get_state(self.cfg.system_climate, attribute="all")
+        if not attrs:
+            return
+        stamp = attrs.get("last_changed")
+        if not stamp:
+            return
+        try:
+            when = datetime.datetime.fromisoformat(stamp)
+        except (TypeError, ValueError):
+            self.log("FR12: could not parse last_changed — timers not seeded")
+            return
+        if when.tzinfo is not None:
+            when = when.astimezone().replace(tzinfo=None)
+        is_on = attrs.get("state") not in ("off", "unavailable", "unknown", None)
+        if is_on:
+            self._last_on = when
+            self.log(f"FR12: unit running since {when:%H:%M:%S} — min-on timer seeded")
+        else:
+            self._last_off = when
+            self.log(f"FR12: unit off since {when:%H:%M:%S} — min-off timer seeded")
 
     # ==================================================================
     # Solar Boost Integration
@@ -103,7 +136,10 @@ class HATouchCoordinator(hass.Hass):
 
     def _on_solar_boost_state(self, entity, attr, old, new, kwargs):
         """When solar boost state changes, re-run orchestration."""
-        self._vlog(f"Solar boost state: {old} → {new}")
+        self.vlog.transition("BOOST", str(old), str(new),
+                             reason="solar boost state changed")
+        self.vlog.reset_suppression("boost_deferral")
+        self._log_snapshot(trigger=f"boost_{old}_to_{new}")
         self._run()
 
     # ==================================================================
@@ -125,6 +161,12 @@ class HATouchCoordinator(hass.Hass):
     def _on_mode(self, entity, attr, old, new, kwargs):
         self.log(f"Mode changed: {old} → {new}")
         self._auto_resolved = None
+        self._demand_state = {zk: False for zk in self.cfg.zone_keys()}
+        self._latch_mode = None
+        self.vlog.transition("MODE", str(old), str(new),
+                             reason="master mode changed")
+        self.vlog.reset_suppression()
+        self._log_snapshot(trigger=f"mode_change_{old}_to_{new}")
         self._run()
 
     def _on_baf(self, entity, attr, old, new, kwargs):
@@ -140,6 +182,14 @@ class HATouchCoordinator(hass.Hass):
         self.log(f"Verbose logging {'ON' if self._verbose else 'OFF'}")
 
     def _tick(self, kwargs=None):
+        # Heartbeat snapshot every 5 minutes when verbose is on — gives the
+        # log a periodic full picture even when nothing else has fired.
+        now = datetime.datetime.now()
+        if self.vlog.enabled():
+            if (self._last_heartbeat is None or
+                    (now - self._last_heartbeat).total_seconds() >= 300):
+                self._log_snapshot(trigger="heartbeat_5min")
+                self._last_heartbeat = now
         self._run()
 
     # ==================================================================
@@ -161,41 +211,14 @@ class HATouchCoordinator(hass.Hass):
         target = "on" if new == "on" else "off"
         if self.get_state(helper) != target:
             self.log(f"BRC24Z4B9: External damper {zk} → {target}")
+            self.vlog.event("EXTERNAL", f"damper change {zk} → {target}",
+                            source="BRC24Z4B9", entity=entity)
             svc = "input_boolean/turn_on" if target == "on" else "input_boolean/turn_off"
             self.call_service(svc, entity_id=helper)
             self.set_state("sensor.hatouch_last_external_change",
                 state=f"{zk} → {target}",
                 attributes={"friendly_name": "Last Wall Controller Change",
                     "source": "BRC24Z4B9", "zone": zk, "action": target,
-                    "timestamp": datetime.datetime.now().isoformat(), "icon": "mdi:remote"})
-
-    def _on_ctrl_setpoint(self, entity, attr, old, new, kwargs):
-        """FR20: Detect external setpoint change from BRC24Z4B9."""
-        if old == new or new in ("unavailable", "unknown", None):
-            return
-        val = self._float(new)
-        if val is None:
-            return
-        if self._get_mode() == "off":
-            self._vlog(f"BRC24Z4B9: Setpoint {val}°C ignored — system off")
-            return
-        if self.get_state(self.cfg.zone_enabled_entity("family")) != "on":
-            self._vlog(f"BRC24Z4B9: Setpoint {val}°C ignored — family disabled")
-            return
-        if self._our_setpoint_ts:
-            if (datetime.datetime.now() - self._our_setpoint_ts).total_seconds() < self.cfg.echo_grace_s:
-                self._vlog(f"BRC24Z4B9: Setpoint echo {val}°C ignored")
-                return
-        ent = self.cfg.zone_target_entity("family")
-        clamped = max(16.0, min(32.0, val))
-        if self._float(self.get_state(ent)) != clamped:
-            self.log(f"BRC24Z4B9: External setpoint → family target {clamped}°C")
-            self.call_service("input_number/set_value", entity_id=ent, value=clamped)
-            self.set_state("sensor.hatouch_last_external_change",
-                state=f"family target → {clamped}°C",
-                attributes={"friendly_name": "Last Wall Controller Change",
-                    "source": "BRC24Z4B9", "zone": "family",
-                    "action": f"setpoint {clamped}°C",
                     "timestamp": datetime.datetime.now().isoformat(), "icon": "mdi:remote"})
 
     # ==================================================================
@@ -209,7 +232,10 @@ class HATouchCoordinator(hass.Hass):
                 return
 
             mode = self._get_mode()
-            self._vlog(f"Orchestration — mode={mode}")
+
+            # Suppress repeat logs — only fire when mode changes
+            if not self.vlog.silent_if_unchanged("orch_mode", mode):
+                self.vlog.event("ORCH", "cycle start", mode=mode)
 
             self._process_pending_closes()
 
@@ -218,10 +244,13 @@ class HATouchCoordinator(hass.Hass):
             # only. Power/setpoint owned by SolarBoostApp.
             # -------------------------------------------------------
             if self._solar_boost_active():
-                self._vlog("Solar boost active — deferring power/setpoint to SolarBoostApp")
+                if not self.vlog.silent_if_unchanged("boost_deferral", True):
+                    self.vlog.event("ORCH", "deferring to SolarBoost")
                 self._update_all_zone_temps()
                 # Build damper states from current zone enabled state
                 demands = {zk: False for zk in self.cfg.zone_keys()}
+                self._demand_state = {zk: False for zk in self.cfg.zone_keys()}
+                self._latch_mode = None
                 dampers = self._calc_dampers(demands)
                 dampers = self._enforce_volume(dampers, demands, eff_mode=None)
                 self._actuate(dampers)
@@ -234,19 +263,35 @@ class HATouchCoordinator(hass.Hass):
                 return
 
             eff = self._resolve_mode(mode)
-            self._vlog(f"Effective mode: {eff}")
+            if not self.vlog.silent_if_unchanged("orch_eff", eff):
+                self.vlog.event("ORCH", "effective mode resolved", eff=eff)
+                self.vlog.reset_suppression("boost_deferral")
             if eff is None:
                 self._handle_passthrough(mode)
                 return
 
             self._update_all_zone_temps()
 
+            if eff != self._latch_mode:
+                self._demand_state = {zk: False for zk in self.cfg.zone_keys()}
+                self._latch_mode = eff
             demands = {zk: self._calc_demand(zk, eff) for zk in self.cfg.zone_keys()}
-            self._vlog(f"Demands: {demands}")
-
             has_demand = any(demands.values())
             setpoint = self._calc_setpoint(eff, demands)
-            self._vlog(f"Setpoint: {setpoint}°C, demand: {has_demand}")
+
+            # Only log detailed demand breakdown when demands or setpoint change
+            demand_fingerprint = (tuple(sorted(demands.items())), setpoint)
+            if not self.vlog.silent_if_unchanged("demand_fp", demand_fingerprint):
+                self._log_demands_detail(eff, demands)
+                demanding = [zk for zk, d in demands.items() if d]
+                targets = [self._get_target(zk) for zk in demanding]
+                offset = (self.cfg.heating_offset if eff == "heating"
+                          else self.cfg.cooling_offset)
+                self.vlog.event(
+                    "SETPOINT", f"effective={setpoint}°C",
+                    mode=eff, demanding=demanding,
+                    targets=targets, offset=offset
+                )
 
             self._control_power(has_demand, eff, setpoint)
 
@@ -398,38 +443,41 @@ class HATouchCoordinator(hass.Hass):
     # ==================================================================
 
     def _calc_demand(self, zk: str, eff_mode: str) -> bool:
-        """FR6: Calculate demand for a zone using symmetric hysteresis."""
+        """FR6: Demand with latched hysteresis.
+
+        Starts when the zone passes the far edge of the band (target + band for
+        cooling, target - band for heating). Stops only at the near edge on the
+        target side (target - band for cooling, target + band for heating).
+        Between the two edges the previous state is held.
+        """
         if self.get_state(self.cfg.zone_enabled_entity(zk)) != "on":
+            self._demand_state[zk] = False
             return False
         temp = self._get_zone_temp(zk)
         target = self._get_target(zk)
         if temp is None or target is None:
+            self._demand_state[zk] = False
             return False
         delta = self.cfg.hysteresis
-        now = datetime.datetime.now()
-        # FR6: Satisfaction lockout
-        sat_at = self._satisfied_at.get(zk)
+        prev = self._demand_state.get(zk, False)
         if eff_mode == "cooling":
             if temp > target + delta:
-                self._satisfied_at[zk] = None
-                return True
+                new = True
             elif temp <= target - delta:
-                if sat_at is None:
-                    self._satisfied_at[zk] = now
-                elif (now - sat_at).total_seconds() < self.cfg.satisfaction_lockout_s:
-                    return False
-                return False
+                new = False
+            else:
+                new = prev
         elif eff_mode == "heating":
             if temp < target - delta:
-                self._satisfied_at[zk] = None
-                return True
+                new = True
             elif temp >= target + delta:
-                if sat_at is None:
-                    self._satisfied_at[zk] = now
-                elif (now - sat_at).total_seconds() < self.cfg.satisfaction_lockout_s:
-                    return False
-                return False
-        return False
+                new = False
+            else:
+                new = prev
+        else:
+            new = False
+        self._demand_state[zk] = new
+        return new
 
     # ==================================================================
     # FR8: Effective Setpoint
@@ -446,9 +494,9 @@ class HATouchCoordinator(hass.Hass):
         if not targets:
             return None
         if eff_mode == "cooling":
-            return round(min(targets) + self.cfg.cooling_offset, 1)
+            return max(16.0, round(min(targets) + self.cfg.cooling_offset, 1))
         elif eff_mode == "heating":
-            return round(max(targets) + self.cfg.heating_offset, 1)
+            return max(16.0, round(max(targets) + self.cfg.heating_offset, 1))
         return None
 
     # ==================================================================
@@ -463,36 +511,53 @@ class HATouchCoordinator(hass.Hass):
 
         if has_demand and not is_on:
             if self._last_off and (now - self._last_off).total_seconds() < self.cfg.min_off_time_s:
-                self._vlog("FR12: Cannot start — min-off not elapsed")
+                self.vlog.event("POWER", "start blocked — min-off not elapsed",
+                                elapsed_s=int((now - self._last_off).total_seconds()),
+                                required_s=self.cfg.min_off_time_s)
                 return
             dk_mode = MODE_MAP_TO_DAIKIN.get(eff_mode)
             if dk_mode and setpoint is not None:
-                self._vlog(f"FR1: Starting — {dk_mode} at {setpoint}°C")
+                self.vlog.transition("POWER", "off", "on",
+                                     reason="demand rose",
+                                     dk_mode=dk_mode, setpoint=setpoint)
                 self.call_service("climate/set_hvac_mode",
                     entity_id=self.cfg.system_climate, hvac_mode=dk_mode)
-                self._our_setpoint_ts = now
+                self.vlog.event("SERVICE", "climate.set_hvac_mode",
+                                entity=self.cfg.system_climate, hvac_mode=dk_mode)
                 self.call_service("climate/set_temperature",
                     entity_id=self.cfg.system_climate, temperature=setpoint)
+                self.vlog.event("SERVICE", "climate.set_temperature",
+                                entity=self.cfg.system_climate,
+                                temperature=setpoint)
                 self._last_on = now
+                self._log_snapshot(trigger="power_on")
 
         elif has_demand and is_on:
             if setpoint is not None:
                 cur_sp = self._float(self.get_state(self.cfg.system_climate, attribute="temperature"))
                 if cur_sp != setpoint:
-                    self._vlog(f"FR8: Setpoint {cur_sp} → {setpoint}")
-                    self._our_setpoint_ts = datetime.datetime.now()
+                    self.vlog.event("SETPOINT", "update",
+                                    previous=cur_sp, new=setpoint)
                     self.call_service("climate/set_temperature",
                         entity_id=self.cfg.system_climate, temperature=setpoint)
+                    self.vlog.event("SERVICE", "climate.set_temperature",
+                                    entity=self.cfg.system_climate,
+                                    temperature=setpoint)
 
         elif not has_demand and is_on:
             if self._last_on and (now - self._last_on).total_seconds() < self.cfg.min_on_time_s:
-                self._vlog("FR12: Cannot stop — min-on not elapsed")
+                self.vlog.event("POWER", "stop blocked — min-on not elapsed",
+                                elapsed_s=int((now - self._last_on).total_seconds()),
+                                required_s=self.cfg.min_on_time_s)
                 return
-            self.log("FR10: No demand — turning off")
+            self.vlog.transition("POWER", "on", "off", reason="no demand")
             self.call_service("climate/set_hvac_mode",
                 entity_id=self.cfg.system_climate, hvac_mode="off")
+            self.vlog.event("SERVICE", "climate.set_hvac_mode",
+                            entity=self.cfg.system_climate, hvac_mode="off")
             self._last_off = now
             self._auto_resolved = None
+            self._log_snapshot(trigger="power_off")
 
     # ==================================================================
     # FR7 + FR11: Damper Control & Volume-Based Spill
@@ -560,10 +625,15 @@ class HATouchCoordinator(hass.Hass):
         for zk in newly_forced:
             if zk not in self._spill_forced_open:
                 self.log(f"FR11: Spill — forced open {zk} (disabled zone overridden, vol now {current_vol}m³)")
+                self.vlog.event("SPILL", f"forced open {zk}",
+                                zone=zk, zone_vol=self.cfg.zone_volume(zk),
+                                total_vol=current_vol, min_vol=min_vol)
         
         # Log zones that are no longer forced
         for zk in self._spill_forced_open - newly_forced:
             self.log(f"FR11: Spill — released {zk} (volume requirement no longer met)")
+            self.vlog.event("SPILL", f"released {zk}",
+                            zone=zk, reason="volume_no_longer_needed")
         
         self._spill_forced_open = newly_forced
         return result
@@ -601,14 +671,31 @@ class HATouchCoordinator(hass.Hass):
     # ==================================================================
 
     def _actuate(self, dampers: dict[str, bool]):
-        """Actuate dampers with make-before-break (FR11b) and echo suppression (FR20)."""
+        """FR11b: Make-before-break. Opens are commanded first. A close waits in
+        _pending_closes until its replacement damper reads open for
+        transition_delay_s. A close with no replacement happens at once."""
+        now = datetime.datetime.now()
+        openers = []
         for zk, should_open in dampers.items():
-            current = self.get_state(self.cfg.zone_damper(zk)) == "on"
-            if should_open == current:
+            if not should_open:
                 continue
-            if not should_open and zk in self._pending_closes:
+            self._pending_closes.pop(zk, None)
+            if self.get_state(self.cfg.zone_damper(zk)) != "on":
+                self._set_damper(zk, True)
+                openers.append(zk)
+        for zk, should_open in dampers.items():
+            if should_open:
                 continue
-            self._set_damper(zk, should_open)
+            if self.get_state(self.cfg.zone_damper(zk)) != "on":
+                self._pending_closes.pop(zk, None)
+                continue
+            if zk in self._pending_closes:
+                continue
+            if openers:
+                self._pending_closes[zk] = {"waiting_on": openers[0], "opened_at": now}
+                self._vlog(f"FR11b: close of {zk} queued behind {openers[0]}")
+            else:
+                self._set_damper(zk, False)
 
     def _set_damper(self, zk: str, open_: bool):
         """Set a single damper with echo suppression tracking."""
@@ -616,7 +703,8 @@ class HATouchCoordinator(hass.Hass):
         svc = "switch/turn_on" if open_ else "switch/turn_off"
         self._our_damper_ts[entity] = datetime.datetime.now()
         self.call_service(svc, entity_id=entity)
-        self._vlog(f"Damper {zk} → {'on' if open_ else 'off'}")
+        self.vlog.event("DAMPER", f"{zk} → {'on' if open_ else 'off'}",
+                        entity=entity, action=svc)
 
     # ==================================================================
     # FR19: Big Ass Fan Auto Comfort
@@ -652,6 +740,32 @@ class HATouchCoordinator(hass.Hass):
         else:
             baf_tgt = round(max(targets) + self.cfg.baf_offset_heat, 1)
             baf_mode = "heat"
+
+        # Reachability guard — skip service calls and silence log spam when
+        # the BAF is powered off at the wall or otherwise unavailable.
+        baf_state = self.get_state(self.cfg.baf_auto_comfort)
+        reachable = baf_state not in ("unavailable", "unknown", None)
+
+        if not reachable:
+            if self._baf_reachable is not False:
+                self.log("FR19: BAF unreachable — skipping coordination")
+                self.vlog.transition("BAF", "reachable", "unreachable",
+                                     reason="entity unavailable")
+                self._baf_reachable = False
+            self.set_state(
+                "sensor.hatouch_baf_status", state="unreachable",
+                attributes={"friendly_name": "BAF Auto Comfort Status",
+                            "reason": "BAF entity unavailable",
+                            "icon": "mdi:fan-off"}
+            )
+            return
+
+        if self._baf_reachable is False:
+            self.log("FR19: BAF reachable again — resuming coordination")
+            self.vlog.transition("BAF", "unreachable", "reachable",
+                                 reason="entity available")
+        self._baf_reachable = True
+
         self.call_service("climate/set_hvac_mode",
             entity_id=self.cfg.baf_auto_comfort, hvac_mode=baf_mode)
         self.call_service("climate/set_temperature",
@@ -659,7 +773,12 @@ class HATouchCoordinator(hass.Hass):
         self.set_state("sensor.hatouch_baf_status", state="active",
             attributes={"friendly_name": "BAF Auto Comfort Status",
                 "mode": baf_mode, "target": baf_tgt, "icon": "mdi:fan-chevron-up"})
-        self._vlog(f"FR19: BAF → {baf_mode} at {baf_tgt}°C")
+
+        # Log only on change, not every cycle
+        baf_fp = (baf_mode, baf_tgt)
+        if not self.vlog.silent_if_unchanged("baf_state", baf_fp):
+            self.vlog.event("BAF", f"set to {baf_mode} @ {baf_tgt}°C",
+                            mode=baf_mode, target=baf_tgt)
 
     # ==================================================================
     # Off / Passthrough Handlers
@@ -818,6 +937,116 @@ class HATouchCoordinator(hass.Hass):
                 "icon": icons.get(status, "mdi:help-circle-outline")})
 
     # ==================================================================
+    # Verbose Snapshot Helpers
+    # ==================================================================
+
+    def _log_snapshot(self, trigger: str):
+        """
+        Dump a full sensor snapshot to the verbose log.
+        Cheap when verbose is off — all data gathering skipped.
+        """
+        if not self.vlog.enabled():
+            return
+
+        sections: dict = {}
+
+        # Mode and resolved state
+        sections["MODE"] = {
+            "master": self._get_mode(),
+            "auto_resolved": self._auto_resolved,
+            "faulted": self._faulted,
+        }
+
+        # Per-zone rows (one indented line per zone)
+        zone_lines = []
+        for zk in self.cfg.zone_keys():
+            enabled = self.get_state(self.cfg.zone_enabled_entity(zk)) == "on"
+            temp = self._get_zone_temp(zk)
+            target = self._get_target(zk)
+            status = self.get_state(self.cfg.zone_status_entity(zk))
+            damper = self.get_state(self.cfg.zone_damper(zk))
+            zone_lines.append(
+                f"{zk:<8} {'ENABLED' if enabled else 'disabled':<9} "
+                f"temp={temp}  target={target}  "
+                f"damper={damper}  status={status}"
+            )
+        sections["ZONES"] = zone_lines
+
+        # System climate entity
+        sys_state = self.get_state(self.cfg.system_climate, attribute="all")
+        if sys_state:
+            attrs = sys_state.get("attributes", {})
+            sections["CLIMATE"] = {
+                "state": sys_state.get("state"),
+                "setpoint": attrs.get("temperature"),
+                "current": attrs.get("current_temperature"),
+                "fan_mode": attrs.get("fan_mode"),
+                "hvac_action": attrs.get("hvac_action"),
+            }
+
+        # Faikin telemetry (direct compressor / airflow signals)
+        sections["FAIKIN"] = {
+            "fanfreq_Hz": self.get_state("sensor.e4b323f8b458_fanfreq"),
+            "liquid_C": self.get_state("sensor.e4b323f8b458_liquid"),
+            "inlet_C": self.get_state("sensor.e4b323f8b458_inlet"),
+            "ac_target": self.get_state("sensor.e4b323f8b458_ac_target"),
+            "ac_home": self.get_state("sensor.e4b323f8b458_ac_home"),
+        }
+
+        # Enphase power state (local MQTT stream)
+        sections["ENPHASE"] = {
+            "prod_kW": self.get_state("sensor.envoy_mqtt_production_kw"),
+            "cons_kW": self.get_state("sensor.envoy_mqtt_consumption_kw"),
+            "batt_kW": self.get_state("sensor.envoy_mqtt_battery_kw"),
+            "soc_pct": self.get_state(
+                "sensor.envoy_122324113742_total_battery_percentage"
+            ),
+        }
+
+        # Solar boost status
+        sections["SOLAR"] = {
+            "state": self.get_state(HATouchConfig.SOLAR_BOOST_STATE),
+            "setpoint": self.get_state(HATouchConfig.SOLAR_BOOST_SETPOINT),
+            "avg_power": self.get_state(HATouchConfig.SOLAR_BOOST_AVG_POWER),
+        }
+
+        self.vlog.snapshot(trigger, sections)
+
+    def _log_demands_detail(self, eff_mode, demands: dict[str, bool]):
+        """Log per-zone demand decisions with temp/target/hysteresis context."""
+        if not self.vlog.enabled():
+            return
+        delta = self.cfg.hysteresis
+        for zk, d in demands.items():
+            enabled = self.get_state(self.cfg.zone_enabled_entity(zk)) == "on"
+            temp = self._get_zone_temp(zk)
+            target = self._get_target(zk)
+            if not enabled:
+                reason = "disabled"
+            elif temp is None or target is None:
+                reason = "no sensor data"
+            elif eff_mode == "heating":
+                if temp < target - delta:
+                    reason = f"below band ({round(target - delta, 2)}°C)"
+                elif temp >= target + delta:
+                    reason = f"above band ({round(target + delta, 2)}°C)"
+                else:
+                    reason = "in band"
+            elif eff_mode == "cooling":
+                if temp > target + delta:
+                    reason = f"above band ({round(target + delta, 2)}°C)"
+                elif temp <= target - delta:
+                    reason = f"below band ({round(target - delta, 2)}°C)"
+                else:
+                    reason = "in band"
+            else:
+                reason = "unknown mode"
+            self.vlog.event(
+                "DEMAND", f"{zk}: {'ON' if d else 'off'}",
+                temp=temp, target=target, reason=reason
+            )
+
+    # ==================================================================
     # Verbose Logging
     # ==================================================================
 
@@ -825,8 +1054,10 @@ class HATouchCoordinator(hass.Hass):
         self._verbose = self.get_state(self.cfg.VERBOSE_TOGGLE) == "on"
 
     def _vlog(self, msg: str):
-        if self._verbose:
-            self.log(f"[VERBOSE] {msg}")
+        """Legacy method — delegates to structured VerboseLogger.
+        New code should call self.vlog.event() / .transition() / .snapshot()
+        directly with a category tag for grep-friendly output."""
+        self.vlog.raw(msg)
 
     # ==================================================================
     # Utilities
